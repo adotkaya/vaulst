@@ -32,9 +32,12 @@ pub struct VaulstApp {
     pub add_password: String,
     pub add_error: String,
     pub revealed_passwords: std::collections::HashMap<String, std::time::Instant>,
+    pub show_edit_dialog: bool,
     pub edit_entry_id: Option<String>,
     pub edit_name: String,
     pub edit_password: String,
+    pub edit_error: String,
+    pub delete_confirm_id: Option<String>,
     pub show_verify: bool,
     pub verify_password: String,
     pub verify_error: String,
@@ -63,9 +66,12 @@ impl VaulstApp {
             add_password: String::new(),
             add_error: String::new(),
             revealed_passwords: std::collections::HashMap::new(),
+            show_edit_dialog: false,
             edit_entry_id: None,
             edit_name: String::new(),
             edit_password: String::new(),
+            edit_error: String::new(),
+            delete_confirm_id: None,
             show_verify: false,
             verify_password: String::new(),
             verify_error: String::new(),
@@ -80,6 +86,12 @@ impl VaulstApp {
         self.password_error.clear();
         self.search_query.clear();
         self.revealed_passwords.clear();
+        self.show_edit_dialog = false;
+        self.edit_entry_id = None;
+        self.edit_name.clear();
+        self.edit_password.clear();
+        self.edit_error.clear();
+        self.delete_confirm_id = None;
         self.show_verify = false;
         self.verify_password.clear();
         self.pending_action = PendingAction::None;
@@ -379,6 +391,20 @@ impl VaulstApp {
                                     }
                                 }
 
+                                if ui.button("Edit").clicked() {
+                                    touched = true;
+                                    self.edit_entry_id = Some(entry.id.clone());
+                                    self.edit_name = entry.name.clone();
+                                    self.edit_password.clone_from(&entry.password);
+                                    self.edit_error.clear();
+                                    self.show_edit_dialog = true;
+                                }
+
+                                if ui.button("Del").clicked() {
+                                    touched = true;
+                                    self.delete_confirm_id = Some(entry.id.clone());
+                                }
+
                                 ui.end_row();
                             }
                         });
@@ -473,6 +499,134 @@ impl VaulstApp {
                 self.show_verify = false;
                 self.verify_password.clear();
                 self.verify_error.clear();
+            }
+        }
+
+        if self.show_edit_dialog {
+            let mut should_save = false;
+            let mut should_cancel = false;
+
+            egui::Window::new("Edit Entry")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Name:");
+                        ui.text_edit_singleline(&mut self.edit_name);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Password:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.edit_password)
+                                .password(true),
+                        );
+                    });
+                    if !self.edit_error.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &self.edit_error);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            should_cancel = true;
+                        }
+                        if ui.button("Save").clicked() {
+                            if self.edit_name.is_empty() {
+                                self.edit_error = "Name cannot be empty.".into();
+                            } else if self.edit_password.is_empty() {
+                                self.edit_error = "Password cannot be empty.".into();
+                            } else {
+                                should_save = true;
+                            }
+                        }
+                    });
+                });
+
+            if should_cancel {
+                self.show_edit_dialog = false;
+                self.edit_entry_id = None;
+                self.edit_name.clear();
+                self.edit_password.clear();
+                self.edit_error.clear();
+            }
+
+            if should_save {
+                let session = self.session.as_mut().unwrap();
+                session.touch();
+                if let Some(entry) = session
+                    .entries
+                    .iter_mut()
+                    .find(|e| Some(&e.id) == self.edit_entry_id.as_ref())
+                {
+                    entry.name = self.edit_name.clone();
+                    entry.password = self.edit_password.clone();
+                    entry.updated_at = chrono::Utc::now().to_rfc3339();
+                }
+
+                let vault = crate::vault::Vault {
+                    entries: session.entries.clone(),
+                };
+                match vault.save_with_key(&self.vault_path, &session.vault_key, &session.salt) {
+                    Ok(()) => {
+                        self.show_edit_dialog = false;
+                        self.edit_entry_id = None;
+                        self.edit_name.clear();
+                        self.edit_password.clear();
+                        self.edit_error.clear();
+                    }
+                    Err(e) => {
+                        self.edit_error = format!("Save failed: {}", e);
+                    }
+                }
+            }
+        }
+
+        if let Some(ref delete_id) = self.delete_confirm_id.clone() {
+            let entry_name = self
+                .session
+                .as_ref()
+                .and_then(|s| s.entries.iter().find(|e| e.id == *delete_id))
+                .map(|e| e.name.clone())
+                .unwrap_or_default();
+
+            let mut confirmed = false;
+            let mut cancelled = false;
+
+            egui::Window::new("Delete Entry")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label(format!("Delete '{}'?", entry_name));
+                    ui.label("This action cannot be undone.");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancelled = true;
+                        }
+                        if ui.button("Delete").clicked() {
+                            confirmed = true;
+                        }
+                    });
+                });
+
+            if cancelled {
+                self.delete_confirm_id = None;
+            }
+
+            if confirmed {
+                let session = self.session.as_mut().unwrap();
+                session.touch();
+                session.entries.retain(|e| Some(&e.id) != self.delete_confirm_id.as_ref());
+
+                let vault = crate::vault::Vault {
+                    entries: session.entries.clone(),
+                };
+                if let Err(e) =
+                    vault.save_with_key(&self.vault_path, &session.vault_key, &session.salt)
+                {
+                    eprintln!("Failed to save after delete: {}", e);
+                }
+                self.delete_confirm_id = None;
             }
         }
 
