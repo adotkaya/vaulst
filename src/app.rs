@@ -1,4 +1,5 @@
 use eframe::egui;
+use rand::Rng;
 use std::path::PathBuf;
 
 use crate::session::Session;
@@ -342,5 +343,91 @@ impl VaulstApp {
                 self.session.as_mut().unwrap().touch();
             }
         });
+
+        if self.show_add_dialog {
+            let mut should_save = false;
+            let mut should_cancel = false;
+
+            egui::Window::new("Add Entry")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Name:");
+                        ui.text_edit_singleline(&mut self.add_name);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Password:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.add_password).password(true),
+                        );
+                    });
+                    if !self.add_error.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &self.add_error);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            should_cancel = true;
+                        }
+                        if ui.button("Save").clicked() {
+                            if self.add_name.is_empty() {
+                                self.add_error = "Name cannot be empty.".into();
+                            } else if self.add_password.is_empty() {
+                                self.add_error = "Password cannot be empty.".into();
+                            } else {
+                                should_save = true;
+                            }
+                        }
+                    });
+                });
+
+            if should_cancel {
+                self.show_add_dialog = false;
+                self.add_name.clear();
+                self.add_password.clear();
+                self.add_error.clear();
+            }
+
+            if should_save {
+                let session = self.session.as_mut().unwrap();
+                session.touch();
+
+                let now = chrono::Utc::now().to_rfc3339();
+                let id: String = rand::thread_rng()
+                    .sample_iter(&rand::distributions::Alphanumeric)
+                    .take(16)
+                    .map(char::from)
+                    .collect();
+
+                let entry = crate::vault::Entry {
+                    id,
+                    name: self.add_name.clone(),
+                    password: self.add_password.clone(),
+                    created_at: now.clone(),
+                    updated_at: now,
+                };
+                session.entries.push(entry);
+
+                let vault = crate::vault::Vault {
+                    entries: session.entries.clone(),
+                };
+                match vault.save_with_key(
+                    &self.vault_path,
+                    &session.vault_key,
+                    &session.salt,
+                ) {
+                    Ok(()) => {
+                        self.show_add_dialog = false;
+                        self.add_name.clear();
+                        self.add_password.clear();
+                        self.add_error.clear();
+                    }
+                    Err(e) => {
+                        self.add_error = format!("Save failed: {}", e);
+                    }
+                }
+            }
+        }
     }
 }
