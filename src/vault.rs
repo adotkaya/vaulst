@@ -181,6 +181,38 @@ impl Vault {
             serde_json::from_slice(&json).map_err(|e| format!("Deserialization failed: {}", e))?;
         Ok((vault, key, salt))
     }
+
+    pub fn export_csv(&self, path: &Path) -> Result<(), String> {
+        let mut wtr = csv::Writer::from_path(path)
+            .map_err(|e| format!("CSV create failed: {}", e))?;
+        wtr.write_record(&["name", "password", "url", "notes", "tags"])
+            .map_err(|e| format!("CSV write header failed: {}", e))?;
+        for entry in &self.entries {
+            wtr.write_record(&[&entry.name, &entry.password, &entry.url, &entry.notes, &entry.tags])
+                .map_err(|e| format!("CSV write entry failed: {}", e))?;
+        }
+        wtr.flush().map_err(|e| format!("CSV flush failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn import_csv(&mut self, path: &Path) -> Result<usize, String> {
+        let mut rdr = csv::Reader::from_path(path)
+            .map_err(|e| format!("CSV open failed: {}", e))?;
+        let mut count = 0;
+        for result in rdr.records() {
+            let record = result.map_err(|e| format!("CSV read failed: {}", e))?;
+            if record.len() >= 2 {
+                let name = record.get(0).unwrap_or("").to_string();
+                let password = record.get(1).unwrap_or("").to_string();
+                let url = record.get(2).unwrap_or("").to_string();
+                let notes = record.get(3).unwrap_or("").to_string();
+                let tags = record.get(4).unwrap_or("").to_string();
+                self.add_entry(name, password, url, notes, tags);
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
 }
 
 #[cfg(test)]

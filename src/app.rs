@@ -75,6 +75,9 @@ pub struct VaulstApp {
     pub edit_url: String,
     pub edit_notes: String,
     pub edit_tags: String,
+    pub csv_message: String,
+    pub show_import_dialog: bool,
+    pub import_path: String,
 }
 
 impl VaulstApp {
@@ -135,6 +138,9 @@ impl VaulstApp {
             edit_url: String::new(),
             edit_notes: String::new(),
             edit_tags: String::new(),
+            csv_message: String::new(),
+            show_import_dialog: false,
+            import_path: String::new(),
         }
     }
 
@@ -544,6 +550,20 @@ impl VaulstApp {
                                     self.session.as_mut().map(|s| s.touch());
                                     self.show_add_dialog = true;
                                 }
+                                if ui.button("Export CSV").clicked() {
+                                    if let Some(ref s) = self.session {
+                                        let vault = crate::vault::Vault { entries: s.entries.clone() };
+                                        let ts = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+                                        let path = std::path::PathBuf::from(format!("vaulst_export_{}.csv", ts));
+                                        match vault.export_csv(&path) {
+                                            Ok(()) => self.csv_message = format!("Exported to {}", path.display()),
+                                            Err(e) => self.csv_message = format!("Export failed: {}", e),
+                                        }
+                                    }
+                                }
+                                if ui.button("Import CSV").clicked() {
+                                    self.show_import_dialog = true;
+                                }
                             }
                             let total =
                                 self.session.as_ref().map_or(0, |s| s.entries.len());
@@ -570,6 +590,12 @@ impl VaulstApp {
                             );
                         },
                     );
+                    if !self.csv_message.is_empty() {
+                        ui.label(
+                            egui::RichText::new(&self.csv_message)
+                                .color(egui::Color32::from_rgb(140, 200, 140)),
+                        );
+                    }
                 });
             });
 
@@ -1257,6 +1283,45 @@ impl VaulstApp {
             if should_close {
                 self.show_detail_dialog = false;
                 self.detail_entry_id = None;
+            }
+        }
+
+        if self.show_import_dialog {
+            let mut should_close = false;
+            egui::Window::new("Import CSV")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label("Path to CSV file:");
+                    ui.text_edit_singleline(&mut self.import_path);
+                    ui.horizontal(|ui| {
+                        if ui.button("Import").clicked() {
+                            let path = std::path::PathBuf::from(self.import_path.trim());
+                            if path.exists() {
+                                if let Some(ref mut s) = self.session {
+                                    let mut vault = crate::vault::Vault { entries: s.entries.clone() };
+                                    match vault.import_csv(&path) {
+                                        Ok(count) => {
+                                            s.entries = vault.entries;
+                                            self.csv_message = format!("Imported {} entries", count);
+                                            should_close = true;
+                                        }
+                                        Err(e) => self.csv_message = format!("Import failed: {}", e),
+                                    }
+                                }
+                            } else {
+                                self.csv_message = "File not found.".into();
+                            }
+                        }
+                        if ui.button("Cancel").clicked() {
+                            should_close = true;
+                        }
+                    });
+                });
+            if should_close {
+                self.show_import_dialog = false;
+                self.import_path.clear();
             }
         }
 
