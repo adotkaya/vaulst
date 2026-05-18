@@ -53,6 +53,7 @@ pub struct VaulstApp {
     pub add_gen_symbols: bool,
     pub add_url: String,
     pub add_notes: String,
+    pub add_tags: String,
     pub edit_show_password: bool,
     pub edit_show_gen_config: bool,
     pub edit_gen_length: String,
@@ -62,6 +63,7 @@ pub struct VaulstApp {
     pub edit_gen_symbols: bool,
     pub edit_url: String,
     pub edit_notes: String,
+    pub edit_tags: String,
 }
 
 impl VaulstApp {
@@ -107,6 +109,7 @@ impl VaulstApp {
             add_gen_symbols: true,
             add_url: String::new(),
             add_notes: String::new(),
+            add_tags: String::new(),
             edit_show_password: false,
             edit_show_gen_config: false,
             edit_gen_length: "20".into(),
@@ -116,6 +119,7 @@ impl VaulstApp {
             edit_gen_symbols: true,
             edit_url: String::new(),
             edit_notes: String::new(),
+            edit_tags: String::new(),
         }
     }
 
@@ -146,6 +150,7 @@ impl VaulstApp {
         self.add_gen_symbols = true;
         self.add_url.clear();
         self.add_notes.clear();
+        self.add_tags.clear();
         self.edit_show_password = false;
         self.edit_show_gen_config = false;
         self.edit_gen_length = "20".into();
@@ -155,6 +160,7 @@ impl VaulstApp {
         self.edit_gen_symbols = true;
         self.edit_url.clear();
         self.edit_notes.clear();
+        self.edit_tags.clear();
     }
 
     fn clear_clipboard(&self) {
@@ -474,7 +480,7 @@ impl VaulstApp {
                                 self.session.as_ref().map_or(0, |s| {
                                     s.entries
                                         .iter()
-                                        .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q))
+                                        .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q) || e.tags.to_lowercase().contains(&q))
                                         .count()
                                 })
                             };
@@ -541,7 +547,7 @@ impl VaulstApp {
                         let q = self.search_query.to_lowercase();
                         all_entries
                             .iter()
-                            .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q))
+                            .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q) || e.tags.to_lowercase().contains(&q))
                             .collect()
                     };
 
@@ -699,6 +705,7 @@ impl VaulstApp {
                                     self.edit_password.clone_from(&entry.password);
                                     self.edit_url.clone_from(&entry.url);
                                     self.edit_notes.clone_from(&entry.notes);
+                                    self.edit_tags.clone_from(&entry.tags);
                                     self.edit_error.clear();
                                     self.show_edit_dialog = true;
                                 }
@@ -899,6 +906,13 @@ impl VaulstApp {
                                 .hint_text("optional notes"),
                         );
                     });
+                    ui.horizontal(|ui| {
+                        ui.label("Tags:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.edit_tags)
+                                .hint_text("comma-separated"),
+                        );
+                    });
                     if !self.edit_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.edit_error);
                     }
@@ -925,6 +939,7 @@ impl VaulstApp {
                 self.edit_password.clear();
                 self.edit_url.clear();
                 self.edit_notes.clear();
+                self.edit_tags.clear();
                 self.edit_error.clear();
                 self.edit_show_password = false;
                 self.edit_show_gen_config = false;
@@ -942,6 +957,7 @@ impl VaulstApp {
                     entry.password = self.edit_password.clone();
                     entry.url = self.edit_url.clone();
                     entry.notes = self.edit_notes.clone();
+                    entry.tags = self.edit_tags.clone();
                     entry.updated_at = chrono::Utc::now().to_rfc3339();
                 }
 
@@ -956,6 +972,7 @@ impl VaulstApp {
                         self.edit_password.clear();
                         self.edit_url.clear();
                         self.edit_notes.clear();
+                        self.edit_tags.clear();
                         self.edit_error.clear();
                         self.edit_show_password = false;
                         self.edit_show_gen_config = false;
@@ -1107,6 +1124,13 @@ impl VaulstApp {
                                 .hint_text("optional notes"),
                         );
                     });
+                    ui.horizontal(|ui| {
+                        ui.label("Tags:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.add_tags)
+                                .hint_text("comma-separated"),
+                        );
+                    });
                     if !self.add_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.add_error);
                     }
@@ -1132,6 +1156,7 @@ impl VaulstApp {
                 self.add_password.clear();
                 self.add_url.clear();
                 self.add_notes.clear();
+                self.add_tags.clear();
                 self.add_error.clear();
                 self.add_show_password = false;
                 self.add_show_gen_config = false;
@@ -1154,6 +1179,7 @@ impl VaulstApp {
                     password: self.add_password.clone(),
                     url: self.add_url.clone(),
                     notes: self.add_notes.clone(),
+                    tags: self.add_tags.clone(),
                     created_at: now.clone(),
                     updated_at: now,
                 };
@@ -1173,6 +1199,7 @@ impl VaulstApp {
                         self.add_password.clear();
                         self.add_url.clear();
                         self.add_notes.clear();
+                        self.add_tags.clear();
                         self.add_error.clear();
                         self.add_show_password = false;
                         self.add_show_gen_config = false;

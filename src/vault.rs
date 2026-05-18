@@ -16,6 +16,8 @@ pub struct Entry {
     pub url: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub tags: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -40,7 +42,7 @@ impl Vault {
         }
     }
 
-    pub fn add_entry(&mut self, name: String, password: String, url: String, notes: String) -> Entry {
+    pub fn add_entry(&mut self, name: String, password: String, url: String, notes: String, tags: String) -> Entry {
         let now = Utc::now().to_rfc3339();
         let entry = Entry {
             id: generate_id(),
@@ -48,6 +50,7 @@ impl Vault {
             password,
             url,
             notes,
+            tags,
             created_at: now.clone(),
             updated_at: now,
         };
@@ -55,12 +58,13 @@ impl Vault {
         entry
     }
 
-    pub fn update_entry(&mut self, id: &str, name: String, password: String, url: String, notes: String) -> bool {
+    pub fn update_entry(&mut self, id: &str, name: String, password: String, url: String, notes: String, tags: String) -> bool {
         if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
             entry.name = name;
             entry.password = password;
             entry.url = url;
             entry.notes = notes;
+            entry.tags = tags;
             entry.updated_at = Utc::now().to_rfc3339();
             true
         } else {
@@ -89,6 +93,7 @@ impl Vault {
                     e.name.to_lowercase().contains(&q)
                         || e.url.to_lowercase().contains(&q)
                         || e.notes.to_lowercase().contains(&q)
+                        || e.tags.to_lowercase().contains(&q)
                 })
                 .collect()
         }
@@ -175,8 +180,8 @@ mod tests {
     #[test]
     fn test_add_and_search() {
         let mut vault = Vault::new();
-        vault.add_entry("GitHub".into(), "gh_secret123".into(), "https://github.com".into(), String::new());
-        vault.add_entry("Gmail".into(), "gm_pass456".into(), "https://gmail.com".into(), String::new());
+        vault.add_entry("GitHub".into(), "gh_secret123".into(), "https://github.com".into(), String::new(), "dev".into());
+        vault.add_entry("Gmail".into(), "gm_pass456".into(), "https://gmail.com".into(), String::new(), "personal".into());
 
         assert_eq!(vault.entries.len(), 2);
 
@@ -191,8 +196,8 @@ mod tests {
     #[test]
     fn test_save_load_roundtrip() {
         let mut vault = Vault::new();
-        vault.add_entry("TestSite".into(), "test_pass!".into(), String::new(), String::new());
-        vault.add_entry("AnotherSite".into(), "another_pass".into(), String::new(), String::new());
+        vault.add_entry("TestSite".into(), "test_pass!".into(), String::new(), String::new(), String::new());
+        vault.add_entry("AnotherSite".into(), "another_pass".into(), String::new(), String::new(), String::new());
 
         let path = temp_vault_path("roundtrip");
         let password = "my_secure_master_password";
@@ -210,7 +215,7 @@ mod tests {
     #[test]
     fn test_wrong_password_fails_to_load() {
         let mut vault = Vault::new();
-        vault.add_entry("Site".into(), "pass".into(), String::new(), String::new());
+        vault.add_entry("Site".into(), "pass".into(), String::new(), String::new(), String::new());
 
         let path = temp_vault_path("wrong_pass");
         vault.save_to_file(&path, "correct_password").unwrap();
@@ -224,9 +229,9 @@ mod tests {
     #[test]
     fn test_update_and_delete() {
         let mut vault = Vault::new();
-        let entry = vault.add_entry("OldName".into(), "old_pass".into(), String::new(), String::new());
+        let entry = vault.add_entry("OldName".into(), "old_pass".into(), String::new(), String::new(), String::new());
 
-        assert!(vault.update_entry(&entry.id, "NewName".into(), "new_pass".into(), String::new(), String::new()));
+        assert!(vault.update_entry(&entry.id, "NewName".into(), "new_pass".into(), String::new(), String::new(), String::new()));
         assert_eq!(vault.entries[0].name, "NewName");
         assert_eq!(vault.entries[0].password, "new_pass");
 
