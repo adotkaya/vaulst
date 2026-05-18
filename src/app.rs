@@ -1,0 +1,165 @@
+use eframe::egui;
+use std::path::PathBuf;
+
+use crate::session::Session;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AppScreen {
+    Setup,
+    Unlock,
+    Vault,
+}
+
+#[derive(Debug, Clone)]
+pub enum PendingAction {
+    Copy(String),
+    Show(String),
+    None,
+}
+
+pub struct VaulstApp {
+    pub screen: AppScreen,
+    pub session: Option<Session>,
+    pub vault_path: PathBuf,
+    pub master_password: String,
+    pub master_password_confirm: String,
+    pub password_error: String,
+    pub search_query: String,
+    pub show_add_dialog: bool,
+    pub add_name: String,
+    pub add_password: String,
+    pub add_error: String,
+    pub show_password_ids: std::collections::HashSet<String>,
+    pub edit_entry_id: Option<String>,
+    pub edit_name: String,
+    pub edit_password: String,
+    pub show_verify: bool,
+    pub verify_password: String,
+    pub verify_error: String,
+    pub pending_action: PendingAction,
+}
+
+impl VaulstApp {
+    pub fn new() -> Self {
+        let vault_path = PathBuf::from("vaulst.dat");
+        let screen = if vault_path.exists() {
+            AppScreen::Unlock
+        } else {
+            AppScreen::Setup
+        };
+
+        VaulstApp {
+            screen,
+            session: None,
+            vault_path,
+            master_password: String::new(),
+            master_password_confirm: String::new(),
+            password_error: String::new(),
+            search_query: String::new(),
+            show_add_dialog: false,
+            add_name: String::new(),
+            add_password: String::new(),
+            add_error: String::new(),
+            show_password_ids: std::collections::HashSet::new(),
+            edit_entry_id: None,
+            edit_name: String::new(),
+            edit_password: String::new(),
+            show_verify: false,
+            verify_password: String::new(),
+            verify_error: String::new(),
+            pending_action: PendingAction::None,
+        }
+    }
+
+    pub fn lock(&mut self) {
+        self.session = None;
+        self.screen = AppScreen::Unlock;
+        self.master_password.clear();
+        self.password_error.clear();
+        self.search_query.clear();
+        self.show_password_ids.clear();
+        self.show_verify = false;
+        self.verify_password.clear();
+        self.pending_action = PendingAction::None;
+    }
+}
+
+impl eframe::App for VaulstApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.screen == AppScreen::Vault {
+            if let Some(ref s) = self.session {
+                if s.is_locked() {
+                    self.lock();
+                    ctx.request_repaint();
+                }
+            }
+        }
+
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+
+        match self.screen {
+            AppScreen::Setup => self.render_setup(ctx),
+            AppScreen::Unlock => self.render_unlock(ctx),
+            AppScreen::Vault => self.render_vault(ctx),
+        }
+    }
+}
+
+impl VaulstApp {
+    fn render_setup(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Vaulst - Setup");
+            ui.label("Create your master password to encrypt the vault.");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label("Master Password:");
+                ui.text_edit_singleline(&mut self.master_password);
+            });
+            ui.horizontal(|ui| {
+                ui.label("Confirm:");
+                ui.text_edit_singleline(&mut self.master_password_confirm);
+            });
+            if !self.password_error.is_empty() {
+                ui.colored_label(egui::Color32::RED, &self.password_error);
+            }
+            if ui.button("Create Vault").clicked() {
+                if self.master_password.is_empty() {
+                    self.password_error = "Password cannot be empty.".into();
+                } else if self.master_password != self.master_password_confirm {
+                    self.password_error = "Passwords do not match.".into();
+                } else {
+                    self.password_error.clear();
+                }
+            }
+        });
+    }
+
+    fn render_unlock(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Vaulst - Unlock");
+            ui.label("Enter your master password to unlock the vault.");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label("Master Password:");
+                ui.text_edit_singleline(&mut self.master_password);
+            });
+            if !self.password_error.is_empty() {
+                ui.colored_label(egui::Color32::RED, &self.password_error);
+            }
+            if ui.button("Unlock").clicked() {
+                if self.master_password.is_empty() {
+                    self.password_error = "Password cannot be empty.".into();
+                } else {
+                    self.password_error.clear();
+                }
+            }
+        });
+    }
+
+    fn render_vault(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Vaulst - Vault");
+            ui.label("Your passwords will be displayed here.");
+        });
+    }
+}
