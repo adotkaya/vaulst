@@ -126,9 +126,11 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    fn temp_vault_path() -> PathBuf {
+    fn temp_vault_path(name: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static COUNTER: AtomicU32 = AtomicU32::new(0);
         let mut path = std::env::temp_dir();
-        path.push("vaulst_test.dat");
+        path.push(format!("vaulst_test_{}_{}.dat", name, COUNTER.fetch_add(1, Ordering::SeqCst)));
         let _ = fs::remove_file(&path);
         path
     }
@@ -155,7 +157,7 @@ mod tests {
         vault.add_entry("TestSite".into(), "test_pass!".into());
         vault.add_entry("AnotherSite".into(), "another_pass".into());
 
-        let path = temp_vault_path();
+        let path = temp_vault_path("roundtrip");
         let password = "my_secure_master_password";
 
         vault.save_to_file(&path, password).unwrap();
@@ -173,7 +175,7 @@ mod tests {
         let mut vault = Vault::new();
         vault.add_entry("Site".into(), "pass".into());
 
-        let path = temp_vault_path();
+        let path = temp_vault_path("wrong_pass");
         vault.save_to_file(&path, "correct_password").unwrap();
 
         let result = Vault::load_from_file(&path, "wrong_password");
