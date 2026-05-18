@@ -438,7 +438,7 @@ impl VaulstApp {
                                 self.session.as_ref().map_or(0, |s| {
                                     s.entries
                                         .iter()
-                                        .filter(|e| e.name.to_lowercase().contains(&q))
+                                        .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q))
                                         .count()
                                 })
                             };
@@ -505,7 +505,7 @@ impl VaulstApp {
                         let q = self.search_query.to_lowercase();
                         all_entries
                             .iter()
-                            .filter(|e| e.name.to_lowercase().contains(&q))
+                            .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q))
                             .collect()
                     };
 

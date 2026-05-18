@@ -85,7 +85,11 @@ impl Vault {
             let q = query.to_lowercase();
             self.entries
                 .iter()
-                .filter(|e| e.name.to_lowercase().contains(&q))
+                .filter(|e| {
+                    e.name.to_lowercase().contains(&q)
+                        || e.url.to_lowercase().contains(&q)
+                        || e.notes.to_lowercase().contains(&q)
+                })
                 .collect()
         }
     }
