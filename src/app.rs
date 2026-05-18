@@ -141,7 +141,9 @@ impl VaulstApp {
                             ui.colored_label(egui::Color32::RED, &self.password_error);
                         }
                         ui.add_space(10.0);
-                        if ui.button("Create Vault").clicked() {
+                        let create = ui.button("Create Vault").clicked()
+                            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                        if create {
                             if self.master_password.len() < 4 {
                                 self.password_error =
                                     "Master password must be at least 4 characters.".into();
@@ -174,23 +176,54 @@ impl VaulstApp {
 
     fn render_unlock(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Vaulst - Unlock");
-            ui.label("Enter your master password to unlock the vault.");
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.label("Master Password:");
-                ui.text_edit_singleline(&mut self.master_password);
+            ui.vertical_centered(|ui| {
+                ui.add_space(80.0);
+                ui.heading("Vaulst");
+                ui.label("Enter your master password to unlock");
+                ui.add_space(20.0);
+
+                egui::Frame::group(ui.style())
+                    .inner_margin(egui::Margin::symmetric(20.0, 16.0))
+                    .show(ui, |ui| {
+                        ui.set_min_width(320.0);
+                        ui.horizontal(|ui| {
+                            ui.label("Master Password:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.master_password)
+                                    .password(true)
+                                    .hint_text("enter master password"),
+                            );
+                        });
+                        if !self.password_error.is_empty() {
+                            ui.colored_label(egui::Color32::RED, &self.password_error);
+                        }
+                        ui.add_space(10.0);
+                        let unlock = ui.button("Unlock").clicked()
+                            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                        if unlock {
+                            if self.master_password.is_empty() {
+                                self.password_error = "Password cannot be empty.".into();
+                            } else {
+                                self.password_error.clear();
+                                match Vault::load_from_file(
+                                    &self.vault_path,
+                                    &self.master_password,
+                                ) {
+                                    Ok((vault, key)) => {
+                                        let session = Session::new(vault.entries, key);
+                                        self.session = Some(session);
+                                        self.master_password.clear();
+                                        self.screen = AppScreen::Vault;
+                                    }
+                                    Err(e) => {
+                                        self.password_error =
+                                            format!("Failed to unlock: {}", e);
+                                    }
+                                }
+                            }
+                        }
+                    });
             });
-            if !self.password_error.is_empty() {
-                ui.colored_label(egui::Color32::RED, &self.password_error);
-            }
-            if ui.button("Unlock").clicked() {
-                if self.master_password.is_empty() {
-                    self.password_error = "Password cannot be empty.".into();
-                } else {
-                    self.password_error.clear();
-                }
-            }
         });
     }
 
