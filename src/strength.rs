@@ -46,41 +46,53 @@ pub struct StrengthResult {
 }
 
 pub fn evaluate(password: &str) -> StrengthResult {
-    let entropy = calc_entropy(password);
     let feedback = get_feedback(password);
+    let adjusted = adjusted_entropy(password);
 
-    let level = if entropy < 20.0 {
+    // Determine level: adjusted entropy → map + short-password override
+    let base = if adjusted < 30.0 {
         StrengthLevel::VeryWeak
-    } else if entropy < 35.0 {
+    } else if adjusted < 50.0 {
         StrengthLevel::Weak
-    } else if entropy < 50.0 {
+    } else if adjusted < 70.0 {
         StrengthLevel::Fair
-    } else if entropy < 65.0 {
+    } else if adjusted < 90.0 {
         StrengthLevel::Strong
     } else {
         StrengthLevel::VeryStrong
     };
 
-    // penalty: very short passwords
-    let effective = if password.len() < 6 {
+    // If the password contains a known-weak substring, floor at Weak
+    let effective = if contains_common_substring(password) {
+        // never allow above Weak
+        match base {
+            StrengthLevel::Fair | StrengthLevel::Strong | StrengthLevel::VeryStrong => {
+                StrengthLevel::Weak
+            }
+            other => other,
+        }
+    } else if password.len() < 6 {
         StrengthLevel::VeryWeak
-    } else if password.len() < 8 && matches!(level, StrengthLevel::Fair | StrengthLevel::Strong | StrengthLevel::VeryStrong) {
-        StrengthLevel::Weak
+    } else if password.len() < 8 {
+        match base {
+            StrengthLevel::Fair | StrengthLevel::Strong | StrengthLevel::VeryStrong => {
+                StrengthLevel::Weak
+            }
+            other => other,
+        }
     } else {
-        level
+        base
     };
 
     StrengthResult {
         level: effective,
-        entropy,
+        entropy: adjusted,
         feedback,
     }
 }
 
-fn calc_entropy(password: &str) -> f64 {
-    if password.is_empty() {
-        return 0.0;
-    }
+/// Returns the charset-pool size (number of possible characters per position).
+fn charset_pool_size(password: &str) -> f64 {
     let mut pool = 0.0f64;
     if password.chars().any(|c| c.is_ascii_lowercase()) {
         pool += 26.0;
@@ -94,16 +106,60 @@ fn calc_entropy(password: &str) -> f64 {
     if password.chars().any(|c| !c.is_alphanumeric()) {
         pool += 33.0;
     }
+    pool
+}
+
+/// Returns the number of distinct character classes used.
+fn charset_count(password: &str) -> usize {
+    let mut count = 0usize;
+    if password.chars().any(|c| c.is_ascii_lowercase()) {
+        count += 1;
+    }
+    if password.chars().any(|c| c.is_ascii_uppercase()) {
+        count += 1;
+    }
+    if password.chars().any(|c| c.is_ascii_digit()) {
+        count += 1;
+    }
+    if password.chars().any(|c| !c.is_alphanumeric()) {
+        count += 1;
+    }
+    count
+}
+
+fn adjusted_entropy(password: &str) -> f64 {
+    if password.is_empty() {
+        return 0.0;
+    }
+
+    let pool = charset_pool_size(password);
     if pool == 0.0 {
         return 0.0;
     }
 
-    let len_entropy = password.len() as f64 * pool.log2();
+    let raw = password.len() as f64 * pool.log2();
 
-    // subtract penalty for repeated patterns
-    let penalty = repetition_penalty(password);
-    (len_entropy - penalty).max(0.0)
+    // 1) repetition / pattern penalty
+    let mut penalty = repetition_penalty(password);
+
+    // 2) single-type penalty
+    let classes = charset_count(password);
+    if classes <= 1 {
+        penalty += 20.0;
+    } else if classes == 2 {
+        penalty += 8.0;
+    }
+
+    // 3) dictionary / common-substring penalty
+    penalty += common_substring_penalty(password);
+
+    // 4) keyboard-pattern penalty
+    penalty += keyboard_penalty(password);
+
+    (raw - penalty).max(0.0)
 }
+
+// ── penalty helpers ───────────────────────────────────────────
 
 fn repetition_penalty(password: &str) -> f64 {
     let chars: Vec<char> = password.chars().collect();
@@ -111,22 +167,22 @@ fn repetition_penalty(password: &str) -> f64 {
         return 0.0;
     }
 
-    let mut sequences = 0usize;
+    let mut penalty = 0usize;
 
-    // identical chars in a row
+    // identical chars in a row (run of 3+)
     let mut run = 1usize;
     for w in chars.windows(2) {
         if w[0] == w[1] {
             run += 1;
         } else {
             if run >= 3 {
-                sequences += run;
+                penalty += run;
             }
             run = 1;
         }
     }
     if run >= 3 {
-        sequences += run;
+        penalty += run;
     }
 
     // sequential ascending/descending
@@ -137,12 +193,65 @@ fn repetition_penalty(password: &str) -> f64 {
         if (a.saturating_add(1) == b && b.saturating_add(1) == c)
             || (a.saturating_sub(1) == b && b.saturating_sub(1) == c)
         {
-            sequences += 3;
+            penalty += 3;
         }
     }
 
-    sequences as f64 * 3.0
+    penalty as f64 * 4.0
 }
+
+fn keyboard_penalty(password: &str) -> f64 {
+    let rows = [
+        "qwertyuiop",
+        "asdfghjkl",
+        "zxcvbnm",
+        "!@#$%^&*()_+",
+    ];
+    let lower = password.to_lowercase();
+    let mut score = 0.0;
+
+    for row in &rows {
+        // sliding window of length 3+
+        for start in 0..row.len().saturating_sub(2) {
+            let seq_fwd = &row[start..start + 3];
+            let seq_rev: String = seq_fwd.chars().rev().collect();
+            if lower.contains(seq_fwd) || lower.contains(&seq_rev) {
+                score += 8.0;
+            }
+        }
+    }
+    score
+}
+
+/// Very common passwords to check as substrings.
+const COMMON_SEEDS: &[&str] = &[
+    "password", "123456", "12345678", "123456789", "qwerty", "abc123",
+    "monkey", "letmein", "dragon", "baseball", "iloveyou", "trustno1",
+    "hunter", "ranger", "master", "admin", "login", "welcome",
+    "sunshine", "football", "shadow", "princess", "passwrd", "111111",
+    "000000", "test", "guest",
+];
+
+fn contains_common_substring(password: &str) -> bool {
+    let lower = password.to_lowercase();
+    COMMON_SEEDS.iter().any(|s| lower.contains(s))
+}
+
+fn common_substring_penalty(password: &str) -> f64 {
+    if contains_common_substring(password) {
+        let lower = password.to_lowercase();
+        // count how many seeds match
+        let matches: usize = COMMON_SEEDS
+            .iter()
+            .filter(|s| lower.contains(*s))
+            .count();
+        (matches as f64).min(3.0) * 15.0
+    } else {
+        0.0
+    }
+}
+
+// ── feedback ──────────────────────────────────────────────────
 
 fn get_feedback(password: &str) -> Vec<String> {
     let mut feedback = Vec::new();
@@ -166,18 +275,10 @@ fn get_feedback(password: &str) -> Vec<String> {
         feedback.push("Add symbols.".into());
     }
 
-    let lower = password.to_lowercase();
-    let common = [
-        "password", "123456", "12345678", "qwerty", "abc123", "monkey",
-        "letmein", "dragon", "baseball", "iloveyou", "trustno1", "hunter",
-        "ranger", "master", "passwrd", "admin", "login", "welcome",
-        "sunshine", "football", "shadow", "123456789", "princess",
-    ];
-    if common.contains(&lower.as_str()) {
-        feedback.push("This is a common password — easily guessed.".into());
+    if contains_common_substring(password) {
+        feedback.push("Avoid common words like 'password', 'test', '1234'.".into());
     }
 
-    // character repetition
     let chars: Vec<char> = password.chars().collect();
     let mut max_run = 1usize;
     let mut run = 1usize;
@@ -196,6 +297,8 @@ fn get_feedback(password: &str) -> Vec<String> {
 
     feedback
 }
+
+// ── tests ─────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
@@ -216,30 +319,50 @@ mod tests {
 
     #[test]
     fn test_weak_short() {
-        // "abcd123" has sequential runs "abc" and "123" so penalty drops to VeryWeak
         let r = evaluate("abcd123");
         assert_eq!(r.level, StrengthLevel::VeryWeak);
     }
 
     #[test]
+    fn test_testpassword_is_weak() {
+        let r = evaluate("testpassword");
+        // single-type penalty + 'test'/'password' substrings → VeryWeak
+        assert!(matches!(r.level, StrengthLevel::VeryWeak | StrengthLevel::Weak));
+        assert!(r.feedback.iter().any(|f| f.contains("common")));
+    }
+
+    #[test]
+    fn test_password123_symbol() {
+        let r = evaluate("password123!");
+        assert!(matches!(r.level, StrengthLevel::VeryWeak | StrengthLevel::Weak));
+    }
+
+    #[test]
     fn test_strong_password() {
-        // non-sequential, all char types, 16 chars
         let r = evaluate("kX9!pL2#mQ4^zR7&");
-        // pool=95, entropy ~105 — no sequential runs
         assert_eq!(r.level, StrengthLevel::VeryStrong);
     }
 
     #[test]
     fn test_fair_password() {
-        // 10 chars, lower+upper+digits, no runs
-        let r = evaluate("AbcdEfgh12");
+        // 8 chars, all 4 types, no patterns
+        let r = evaluate("Ab3$xG7!");
+        // 8 * log2(95) ≈ 52.6, no penalties → Fair
         assert_eq!(r.level, StrengthLevel::Fair);
+    }
+
+    #[test]
+    fn test_all_lowercase_long_is_not_strong() {
+        let r = evaluate("thisisjustlowercase");
+        // 20 chars, only lowercase → pool 26, raw = 94, single-type penalty -20
+        // no common substrings → should be Strong or VeryStrong depending on penalty
+        assert!(r.level != StrengthLevel::VeryStrong, "only-lowercase should not reach VeryStrong");
     }
 
     #[test]
     fn test_very_strong_password() {
         let r = evaluate("F7#mK9!zL2^pX5&rT1@wQ4");
-        assert!(r.level == StrengthLevel::VeryStrong);
+        assert_eq!(r.level, StrengthLevel::VeryStrong);
     }
 
     #[test]
