@@ -137,6 +137,65 @@ fn apply_theme(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
+fn render_strength_bar(ui: &mut egui::Ui, password: &str) {
+    let result = crate::strength::evaluate(password);
+    let score = result.level.as_score();
+    let label = result.level.as_label();
+    let color = result.level.color_mult();
+
+    let height = 8.0;
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::hover(),
+    );
+
+    // background track
+    ui.painter().rect(
+        rect,
+        egui::Rounding::same(4.0),
+        egui::Color32::from_rgb(30, 30, 30),
+        egui::Stroke::new(0.0, egui::Color32::TRANSPARENT),
+    );
+
+    // filled portion
+    let fill_frac = (score as f32 + 1.0) / 5.0;
+    if fill_frac > 0.0 {
+        let mut fill_rect = rect;
+        fill_rect.max.x = rect.min.x + rect.width() * fill_frac;
+        ui.painter().rect(
+            fill_rect,
+            egui::Rounding::same(4.0),
+            egui::Color32::from_rgb(
+                (color[0] * 255.0) as u8,
+                (color[1] * 255.0) as u8,
+                (color[2] * 255.0) as u8,
+            ),
+            egui::Stroke::new(0.0, egui::Color32::TRANSPARENT),
+        );
+    }
+
+    // label + first feedback hint
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(label)
+                .size(11.0)
+                .color(egui::Color32::from_rgb(
+                    (color[0] * 255.0) as u8,
+                    (color[1] * 255.0) as u8,
+                    (color[2] * 255.0) as u8,
+                )),
+        );
+        if !result.feedback.is_empty() {
+            ui.label(
+                egui::RichText::new(&result.feedback[0])
+                    .size(11.0)
+                    .color(egui::Color32::from_rgb(140, 140, 140)),
+            );
+        }
+    });
+}
+
 impl eframe::App for VaulstApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         apply_theme(ctx);
@@ -786,7 +845,15 @@ impl VaulstApp {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.add_password).password(true),
                         );
+                        if ui.button("Generate").clicked() {
+                            let config = crate::generator::GeneratorConfig::default();
+                            self.add_password = crate::generator::generate(&config);
+                        }
                     });
+                    if !self.add_password.is_empty() {
+                        ui.add_space(4.0);
+                        render_strength_bar(ui, &self.add_password);
+                    }
                     if !self.add_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.add_error);
                     }
