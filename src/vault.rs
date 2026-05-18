@@ -7,6 +7,15 @@ use std::io::{Read, Write};
 use std::path::Path;
 use zeroize::Zeroizing;
 
+fn create_backup(path: &Path) {
+    if path.exists() {
+        let ts = Utc::now().format("%Y%m%d-%H%M%S");
+        let mut bak = path.as_os_str().to_os_string();
+        bak.push(format!(".bak.{}", ts));
+        let _ = fs::copy(path, Path::new(&bak));
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
@@ -113,6 +122,7 @@ impl Vault {
         path: &Path,
         master_password: &str,
     ) -> Result<(Zeroizing<[u8; KEY_SIZE]>, [u8; SALT_SIZE]), String> {
+        create_backup(path);
         let salt = crypto::generate_salt();
         let key: Zeroizing<[u8; KEY_SIZE]> = crypto::derive_key(master_password, &salt)?;
         let json = serde_json::to_vec(self).map_err(|e| format!("Serialization failed: {}", e))?;
@@ -134,6 +144,7 @@ impl Vault {
         key: &[u8; KEY_SIZE],
         salt: &[u8; SALT_SIZE],
     ) -> Result<(), String> {
+        create_backup(path);
         let json = serde_json::to_vec(self).map_err(|e| format!("Serialization failed: {}", e))?;
         let (ciphertext, nonce) = crypto::encrypt(key, &json)?;
         let mut file = fs::File::create(path).map_err(|e| format!("File create failed: {}", e))?;
