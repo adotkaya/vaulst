@@ -1218,6 +1218,25 @@ impl VaulstApp {
                                     ui.label("Updated:");
                                     ui.add(egui::Label::new(&entry.updated_at).wrap(true));
                                 });
+                                if !entry.password_history.is_empty() {
+                                    ui.separator();
+                                    ui.strong("Password History");
+                                    for (i, old) in entry.password_history.iter().rev().enumerate() {
+                                        ui.horizontal(|ui| {
+                                            ui.label(format!("#{}", entry.password_history.len() - i));
+                                            ui.colored_label(
+                                                egui::Color32::from_rgb(140, 140, 140),
+                                                "··········",
+                                            );
+                                            if ui.button("Copy").clicked() {
+                                                if let Ok(mut cb) = arboard::Clipboard::new() {
+                                                    let _ = cb.set_text(old);
+                                                }
+                                                self.clipboard_copied_at = Some(std::time::Instant::now());
+                                            }
+                                        });
+                                    }
+                                }
                                 ui.add_space(8.0);
                                 if ui.button("Close").clicked() {
                                     should_close = true;
@@ -1378,6 +1397,7 @@ impl VaulstApp {
                     url: self.add_url.clone(),
                     notes: self.add_notes.clone(),
                     tags: self.add_tags.clone(),
+                    password_history: Vec::new(),
                     favorite: false,
                     created_at: now.clone(),
                     updated_at: now,

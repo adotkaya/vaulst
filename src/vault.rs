@@ -19,6 +19,8 @@ pub struct Entry {
     #[serde(default)]
     pub tags: String,
     #[serde(default)]
+    pub password_history: Vec<String>,
+    #[serde(default)]
     pub favorite: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -53,6 +55,7 @@ impl Vault {
             url,
             notes,
             tags,
+            password_history: Vec::new(),
             favorite: false,
             created_at: now.clone(),
             updated_at: now,
@@ -64,6 +67,9 @@ impl Vault {
     pub fn update_entry(&mut self, id: &str, name: String, password: String, url: String, notes: String, tags: String) -> bool {
         if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
             entry.name = name;
+            if entry.password != password {
+                entry.password_history.push(entry.password.clone());
+            }
             entry.password = password;
             entry.url = url;
             entry.notes = notes;
