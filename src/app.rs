@@ -332,7 +332,7 @@ impl VaulstApp {
                 ui.vertical_centered(|ui| {
                     ui.add_space(40.0);
                     ui.label("Session locked due to inactivity.");
-                    if ui.button("Re-lock").clicked() {
+                    if ui.button("Return to Lock Screen").clicked() {
                         self.lock();
                     }
                 });
