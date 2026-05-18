@@ -233,6 +233,11 @@ impl VaulstApp {
         egui::TopBottomPanel::top("vault_topbar").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("Vault");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.search_query)
+                        .hint_text("Search...")
+                        .desired_width(200.0),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Lock").clicked() {
                         self.lock();
@@ -241,11 +246,23 @@ impl VaulstApp {
                         self.session.as_mut().map(|s| s.touch());
                         self.show_add_dialog = true;
                     }
-                    let count = self
-                        .session
-                        .as_ref()
-                        .map_or(0, |s| s.entries.len());
-                    ui.label(format!("{} entries", count));
+                    let total = self.session.as_ref().map_or(0, |s| s.entries.len());
+                    let shown = if self.search_query.is_empty() {
+                        total
+                    } else {
+                        let q = self.search_query.to_lowercase();
+                        self.session.as_ref().map_or(0, |s| {
+                            s.entries
+                                .iter()
+                                .filter(|e| e.name.to_lowercase().contains(&q))
+                                .count()
+                        })
+                    };
+                    if self.search_query.is_empty() {
+                        ui.label(format!("{} entries", total));
+                    } else {
+                        ui.label(format!("{}/{} entries", shown, total));
+                    }
                 });
             });
         });
@@ -262,7 +279,7 @@ impl VaulstApp {
                 return;
             }
 
-            let entries = match self.session {
+            let all_entries = match self.session {
                 Some(ref s) => &s.entries,
                 None => {
                     ui.label("No vault loaded.");
@@ -270,11 +287,25 @@ impl VaulstApp {
                 }
             };
 
-            if entries.is_empty() {
+            let filtered_entries: Vec<&crate::vault::Entry> = if self.search_query.is_empty() {
+                all_entries.iter().collect()
+            } else {
+                let q = self.search_query.to_lowercase();
+                all_entries
+                    .iter()
+                    .filter(|e| e.name.to_lowercase().contains(&q))
+                    .collect()
+            };
+
+            if filtered_entries.is_empty() {
                 ui.vertical_centered(|ui| {
                     ui.add_space(60.0);
-                    ui.label("No passwords yet.");
-                    ui.label("Click '+ Add' above to create your first entry.");
+                    if self.search_query.is_empty() {
+                        ui.label("No passwords yet.");
+                        ui.label("Click '+ Add' above to create your first entry.");
+                    } else {
+                        ui.label("No entries match your search.");
+                    }
                 });
                 return;
             }
@@ -294,7 +325,7 @@ impl VaulstApp {
                             ui.strong("");
                             ui.end_row();
 
-                            for entry in entries {
+                            for entry in &filtered_entries {
                                 ui.label(&entry.name);
                                 ui.label("••••••••••");
                                 if ui.button("Copy").clicked() {
