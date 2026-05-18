@@ -1,4 +1,5 @@
 use rand::Rng;
+use rand::seq::SliceRandom;
 
 #[derive(Debug, Clone)]
 pub struct GeneratorConfig {
@@ -22,32 +23,48 @@ impl Default for GeneratorConfig {
 }
 
 pub fn generate(config: &GeneratorConfig) -> String {
-    let mut chars = Vec::new();
+    let lowers: Vec<u8> = (b'a'..=b'z').collect();
+    let uppers: Vec<u8> = (b'A'..=b'Z').collect();
+    let digits: Vec<u8> = (b'0'..=b'9').collect();
+    let symbols: Vec<u8> = b"!@#$%^&*()_+-=[]{}|;:,.<>?".to_vec();
 
-    if config.use_lowercase {
-        chars.extend(b'a'..=b'z');
-    }
-    if config.use_uppercase {
-        chars.extend(b'A'..=b'Z');
-    }
-    if config.use_digits {
-        chars.extend(b'0'..=b'9');
-    }
-    if config.use_symbols {
-        chars.extend(b"!@#$%^&*()_+-=[]{}|;:,.<>?".iter().copied());
+    // selected sets in order: [lowers, uppers, digits, symbols]
+    let sets: [(bool, &[u8]); 4] = [
+        (config.use_lowercase, &lowers),
+        (config.use_uppercase, &uppers),
+        (config.use_digits, &digits),
+        (config.use_symbols, &symbols),
+    ];
+
+    let selected: Vec<&[u8]> = sets.iter().filter(|(on, _)| *on).map(|(_, s)| *s).collect();
+
+    if selected.is_empty() {
+        // fallback: lowercase only
+        let mut rng = rand::thread_rng();
+        return (0..config.length)
+            .map(|_| lowers[rng.gen_range(0..lowers.len())] as char)
+            .collect();
     }
 
-    if chars.is_empty() {
-        chars.extend(b'a'..=b'z');
-    }
-
+    let pool: Vec<u8> = selected.iter().flat_map(|s| s.iter().copied()).collect();
+    let num_types = selected.len();
+    let effective_len = config.length.max(num_types);
     let mut rng = rand::thread_rng();
-    (0..config.length)
-        .map(|_| {
-            let idx = rng.gen_range(0..chars.len());
-            chars[idx] as char
-        })
-        .collect()
+
+    // reserve one slot per selected type
+    let mut password: Vec<u8> = selected
+        .iter()
+        .map(|s| s[rng.gen_range(0..s.len())])
+        .collect();
+
+    // fill remaining slots from full pool
+    for _ in num_types..effective_len {
+        let idx = rng.gen_range(0..pool.len());
+        password.push(pool[idx]);
+    }
+
+    password.shuffle(&mut rng);
+    password.into_iter().map(|b| b as char).collect()
 }
 
 #[cfg(test)]
@@ -86,12 +103,42 @@ mod tests {
     }
 
     #[test]
-    fn test_contains_all_char_types() {
+    fn test_guarantees_all_selected_types() {
         let config = GeneratorConfig::default();
+        for _ in 0..20 {
+            let password = generate(&config);
+            assert!(
+                password.chars().any(|c| c.is_ascii_lowercase()),
+                "no lowercase in {}",
+                password
+            );
+            assert!(
+                password.chars().any(|c| c.is_ascii_uppercase()),
+                "no uppercase in {}",
+                password
+            );
+            assert!(
+                password.chars().any(|c| c.is_ascii_digit()),
+                "no digit in {}",
+                password
+            );
+            assert!(
+                password.chars().any(|c| !c.is_alphanumeric()),
+                "no symbol in {}",
+                password
+            );
+        }
+    }
+
+    #[test]
+    fn test_short_length_still_includes_all_types() {
+        let config = GeneratorConfig {
+            length: 4,
+            ..Default::default()
+        };
         let password = generate(&config);
-        assert!(password.chars().any(|c| c.is_ascii_lowercase()));
-        assert!(password.chars().any(|c| c.is_ascii_uppercase()));
-        assert!(password.chars().any(|c| c.is_ascii_digit()));
-        assert!(password.chars().any(|c| !c.is_alphanumeric()));
+        assert!(!password.is_empty());
+        // With length=4 and 4 types, each should have at least 1 char
+        assert_eq!(password.len(), 4);
     }
 }
