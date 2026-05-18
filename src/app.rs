@@ -42,6 +42,7 @@ pub struct VaulstApp {
     pub verify_password: String,
     pub verify_error: String,
     pub pending_action: PendingAction,
+    pub clipboard_copied_at: Option<std::time::Instant>,
 }
 
 impl VaulstApp {
@@ -76,6 +77,7 @@ impl VaulstApp {
             verify_password: String::new(),
             verify_error: String::new(),
             pending_action: PendingAction::None,
+            clipboard_copied_at: None,
         }
     }
 
@@ -95,6 +97,14 @@ impl VaulstApp {
         self.show_verify = false;
         self.verify_password.clear();
         self.pending_action = PendingAction::None;
+        self.clear_clipboard();
+        self.clipboard_copied_at = None;
+    }
+
+    fn clear_clipboard(&self) {
+        if let Ok(mut cb) = arboard::Clipboard::new() {
+            let _ = cb.set_text("");
+        }
     }
 }
 
@@ -106,6 +116,13 @@ impl eframe::App for VaulstApp {
                     self.lock();
                     ctx.request_repaint();
                 }
+            }
+        }
+
+        if let Some(t) = self.clipboard_copied_at {
+            if t.elapsed() >= std::time::Duration::from_secs(30) {
+                self.clear_clipboard();
+                self.clipboard_copied_at = None;
             }
         }
 
@@ -364,6 +381,8 @@ impl VaulstApp {
                                         if let Ok(mut cb) = arboard::Clipboard::new() {
                                             let _ = cb.set_text(&entry.password);
                                         }
+                                        self.clipboard_copied_at =
+                                            Some(std::time::Instant::now());
                                     } else {
                                         self.pending_action =
                                             PendingAction::Copy(entry.id.clone());
@@ -488,6 +507,7 @@ impl VaulstApp {
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 let _ = cb.set_text(&entry.password);
                             }
+                            self.clipboard_copied_at = Some(std::time::Instant::now());
                         }
                     }
                     PendingAction::Show(id) => {
