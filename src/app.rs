@@ -132,8 +132,8 @@ fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(14.0, 4.0);
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(18.0, 10.0);
     ctx.set_style(style);
 }
 
@@ -170,15 +170,20 @@ impl VaulstApp {
     fn render_setup(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(80.0);
-                ui.heading("Vaulst");
-                ui.label("Create your master password");
-                ui.add_space(20.0);
+                ui.add_space(100.0);
+                ui.heading(egui::RichText::new("Vaulst").size(24.0));
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new("Create your master password")
+                        .color(egui::Color32::from_rgb(160, 160, 160)),
+                );
+                ui.add_space(28.0);
 
                 egui::Frame::group(ui.style())
-                    .inner_margin(egui::Margin::symmetric(20.0, 16.0))
+                    .inner_margin(egui::Margin::symmetric(32.0, 28.0))
                     .show(ui, |ui| {
-                        ui.set_min_width(320.0);
+                        ui.set_min_width(360.0);
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.label("Master Password:");
                             ui.add(
@@ -187,7 +192,7 @@ impl VaulstApp {
                                     .hint_text("at least 4 characters"),
                             );
                         });
-                        ui.add_space(6.0);
+                        ui.add_space(12.0);
                         ui.horizontal(|ui| {
                             ui.label("Confirm:");
                             ui.add(
@@ -196,13 +201,17 @@ impl VaulstApp {
                                     .hint_text("re-enter password"),
                             );
                         });
-                        ui.add_space(6.0);
                         if !self.password_error.is_empty() {
+                            ui.add_space(8.0);
                             ui.colored_label(egui::Color32::RED, &self.password_error);
                         }
-                        ui.add_space(10.0);
-                        let create = ui.button("Create Vault").clicked()
-                            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                        ui.add_space(16.0);
+                        let create =
+                            ui.add_sized([ui.available_width(), 36.0], egui::Button::new("Create Vault"))
+                                .clicked()
+                                || ctx.input_mut(|i| {
+                                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                                });
                         if create {
                             if self.master_password.len() < 4 {
                                 self.password_error =
@@ -237,15 +246,20 @@ impl VaulstApp {
     fn render_unlock(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(80.0);
-                ui.heading("Vaulst");
-                ui.label("Enter your master password to unlock");
-                ui.add_space(20.0);
+                ui.add_space(100.0);
+                ui.heading(egui::RichText::new("Vaulst").size(24.0));
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new("Enter your master password to unlock")
+                        .color(egui::Color32::from_rgb(160, 160, 160)),
+                );
+                ui.add_space(28.0);
 
                 egui::Frame::group(ui.style())
-                    .inner_margin(egui::Margin::symmetric(20.0, 16.0))
+                    .inner_margin(egui::Margin::symmetric(32.0, 28.0))
                     .show(ui, |ui| {
-                        ui.set_min_width(320.0);
+                        ui.set_min_width(360.0);
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.label("Master Password:");
                             ui.add(
@@ -255,11 +269,16 @@ impl VaulstApp {
                             );
                         });
                         if !self.password_error.is_empty() {
+                            ui.add_space(8.0);
                             ui.colored_label(egui::Color32::RED, &self.password_error);
                         }
-                        ui.add_space(10.0);
-                        let unlock = ui.button("Unlock").clicked()
-                            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                        ui.add_space(16.0);
+                        let unlock = ui
+                            .add_sized([ui.available_width(), 36.0], egui::Button::new("Unlock"))
+                            .clicked()
+                            || ctx.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                            });
                         if unlock {
                             if self.master_password.is_empty() {
                                 self.password_error = "Password cannot be empty.".into();
@@ -292,58 +311,77 @@ impl VaulstApp {
 
         egui::TopBottomPanel::top("vault_topbar")
             .frame(egui::Frame {
-                inner_margin: egui::Margin::symmetric(16.0, 10.0),
+                inner_margin: egui::Margin::symmetric(28.0, 16.0),
                 ..Default::default()
             })
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.heading("Vault");
-                    ui.add_space(8.0);
+                    ui.heading(
+                        egui::RichText::new("Vault").size(20.0),
+                    );
+                    ui.add_space(16.0);
                     ui.add(
                         egui::TextEdit::singleline(&mut self.search_query)
-                            .hint_text("Search...")
-                            .desired_width(220.0),
+                            .hint_text("Search entries...")
+                            .desired_width(260.0),
                     );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Lock").clicked() {
-                            self.lock();
-                        }
-                        if ui.button("+ Add").clicked() {
-                            self.session.as_mut().map(|s| s.touch());
-                            self.show_add_dialog = true;
-                        }
-                        let total = self.session.as_ref().map_or(0, |s| s.entries.len());
-                        let shown = if self.search_query.is_empty() {
-                            total
-                        } else {
-                            let q = self.search_query.to_lowercase();
-                            self.session.as_ref().map_or(0, |s| {
-                                s.entries
-                                    .iter()
-                                    .filter(|e| e.name.to_lowercase().contains(&q))
-                                    .count()
-                            })
-                        };
-                        if self.search_query.is_empty() {
-                            ui.label(format!("{} entries", total));
-                        } else {
-                            ui.label(format!("{}/{} entries", shown, total));
-                        }
-                    });
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if ui.button("Lock").clicked() {
+                                self.lock();
+                            }
+                            if ui.button("+ Add").clicked() {
+                                self.session.as_mut().map(|s| s.touch());
+                                self.show_add_dialog = true;
+                            }
+                            let total =
+                                self.session.as_ref().map_or(0, |s| s.entries.len());
+                            let shown = if self.search_query.is_empty() {
+                                total
+                            } else {
+                                let q = self.search_query.to_lowercase();
+                                self.session.as_ref().map_or(0, |s| {
+                                    s.entries
+                                        .iter()
+                                        .filter(|e| e.name.to_lowercase().contains(&q))
+                                        .count()
+                                })
+                            };
+                            ui.add_space(4.0);
+                            let label = if self.search_query.is_empty() {
+                                format!("{} entries", total)
+                            } else {
+                                format!("{}/{} entries", shown, total)
+                            };
+                            ui.label(
+                                egui::RichText::new(label)
+                                    .color(egui::Color32::from_rgb(140, 140, 140)),
+                            );
+                        },
+                    );
                 });
             });
 
         egui::CentralPanel::default()
             .frame(egui::Frame {
-                inner_margin: egui::Margin::symmetric(16.0, 10.0),
+                inner_margin: egui::Margin {
+                    left: 44.0,
+                    right: 44.0,
+                    top: 16.0,
+                    bottom: 12.0,
+                },
                 ..Default::default()
             })
             .show(ctx, |ui| {
                 if locked {
                     ui.vertical_centered(|ui| {
-                        ui.add_space(60.0);
-                        ui.label("Session locked due to inactivity.");
-                        ui.add_space(8.0);
+                        ui.add_space(80.0);
+                        ui.label(
+                            egui::RichText::new("Session locked due to inactivity.")
+                                .size(15.0),
+                        );
+                        ui.add_space(16.0);
                         if ui.button("Return to Lock Screen").clicked() {
                             self.lock();
                         }
@@ -372,11 +410,19 @@ impl VaulstApp {
 
                 if filtered_entries.is_empty() {
                     ui.vertical_centered(|ui| {
-                        ui.add_space(80.0);
+                        ui.add_space(100.0);
                         if self.search_query.is_empty() {
-                            ui.label("No passwords yet.");
-                            ui.add_space(4.0);
-                            ui.label("Click '+ Add' above to create your first entry.");
+                            ui.label(
+                                egui::RichText::new("No passwords yet.")
+                                    .size(15.0),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(
+                                    "Click '+ Add' above to create your first entry.",
+                                )
+                                .color(egui::Color32::from_rgb(140, 140, 140)),
+                            );
                         } else {
                             ui.label("No entries match your search.");
                         }
@@ -384,29 +430,45 @@ impl VaulstApp {
                     return;
                 }
 
+                ui.add_space(4.0);
+
                 let mut touched = false;
                 egui::ScrollArea::vertical()
                     .auto_shrink([false; 2])
                     .show(ui, |ui| {
                         egui::Grid::new("vault_entries")
                             .striped(true)
-                            .spacing([16.0, 10.0])
-                            .min_col_width(80.0)
+                            .spacing([24.0, 16.0])
+                            .min_col_width(100.0)
                             .show(ui, |ui| {
-                                ui.strong("Name");
-                                ui.strong("Password");
+                                ui.strong(
+                                    egui::RichText::new("Name")
+                                        .size(13.0)
+                                        .color(egui::Color32::from_rgb(150, 150, 150)),
+                                );
+                                ui.strong(
+                                    egui::RichText::new("Password")
+                                        .size(13.0)
+                                        .color(egui::Color32::from_rgb(150, 150, 150)),
+                                );
                                 ui.strong("");
                                 ui.strong("");
                                 ui.end_row();
 
                                 for entry in &filtered_entries {
-                                    ui.add_sized([ui.available_width(), 28.0], egui::Label::new(&entry.name));
+                                    ui.add_sized(
+                                        [ui.available_width(), 40.0],
+                                        egui::Label::new(
+                                            egui::RichText::new(&entry.name).size(15.0),
+                                        ),
+                                    );
 
                                     let show_plain = self
                                         .revealed_passwords
                                         .get(&entry.id)
                                         .map_or(false, |t| {
-                                            t.elapsed() < std::time::Duration::from_secs(10)
+                                            t.elapsed()
+                                                < std::time::Duration::from_secs(10)
                                         });
                                     if show_plain {
                                         ui.colored_label(
@@ -415,10 +477,19 @@ impl VaulstApp {
                                         );
                                     } else {
                                         self.revealed_passwords.remove(&entry.id);
-                                        ui.label("••••••••••");
+                                        ui.add_sized(
+                                            [100.0, 40.0],
+                                            egui::Label::new("··········"),
+                                        );
                                     }
 
-                                    if ui.add_sized([56.0, 28.0], egui::Button::new("Copy")).clicked() {
+                                    if ui
+                                        .add_sized(
+                                            [64.0, 40.0],
+                                            egui::Button::new("Copy"),
+                                        )
+                                        .clicked()
+                                    {
                                     touched = true;
                                     if self
                                         .session
@@ -439,7 +510,7 @@ impl VaulstApp {
                                     }
                                 }
 
-                                if ui.add_sized([56.0, 28.0], egui::Button::new("Show")).clicked() {
+                                if ui.add_sized([64.0, 40.0], egui::Button::new("Show")).clicked() {
                                     touched = true;
                                     if self
                                         .session
@@ -457,7 +528,7 @@ impl VaulstApp {
                                     }
                                 }
 
-                                if ui.add_sized([48.0, 28.0], egui::Button::new("Edit")).clicked() {
+                                if ui.add_sized([52.0, 40.0], egui::Button::new("Edit")).clicked() {
                                     touched = true;
                                     self.edit_entry_id = Some(entry.id.clone());
                                     self.edit_name = entry.name.clone();
@@ -466,7 +537,7 @@ impl VaulstApp {
                                     self.show_edit_dialog = true;
                                 }
 
-                                if ui.add_sized([48.0, 28.0], egui::Button::new("Del")).clicked() {
+                                if ui.add_sized([48.0, 40.0], egui::Button::new("Del")).clicked() {
                                     touched = true;
                                     self.delete_confirm_id = Some(entry.id.clone());
                                 }
