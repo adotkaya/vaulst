@@ -294,6 +294,15 @@ impl eframe::App for VaulstApp {
             }
         }
 
+        // auto-lock on window focus loss
+        if self.screen == AppScreen::Vault && self.session.as_ref().map_or(false, |s| !s.is_locked()) {
+            let focused = ctx.input(|i| i.raw.focused);
+            if !focused {
+                self.lock();
+                ctx.request_repaint();
+            }
+        }
+
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
         match self.screen {
