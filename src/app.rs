@@ -726,6 +726,24 @@ impl VaulstApp {
                     if !self.edit_password.is_empty() {
                         ui.add_space(4.0);
                         render_strength_bar(ui, &self.edit_password);
+                        // reuse check (exclude current entry)
+                        if let Some(ref s) = self.session {
+                            let reused: Vec<&str> = s.entries
+                                .iter()
+                                .filter(|e| {
+                                    Some(&e.id) != self.edit_entry_id.as_ref()
+                                        && e.password == self.edit_password
+                                })
+                                .map(|e| e.name.as_str())
+                                .collect();
+                            if !reused.is_empty() {
+                                ui.add_space(2.0);
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(200, 180, 60),
+                                    format!("Also used in: {}", reused.join(", ")),
+                                );
+                            }
+                        }
                     }
                     if !self.edit_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.edit_error);
@@ -861,6 +879,21 @@ impl VaulstApp {
                     if !self.add_password.is_empty() {
                         ui.add_space(4.0);
                         render_strength_bar(ui, &self.add_password);
+                        // reuse check
+                        if let Some(ref s) = self.session {
+                            let reused: Vec<&str> = s.entries
+                                .iter()
+                                .filter(|e| e.password == self.add_password)
+                                .map(|e| e.name.as_str())
+                                .collect();
+                            if !reused.is_empty() {
+                                ui.add_space(2.0);
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(200, 180, 60),
+                                    format!("Also used in: {}", reused.join(", ")),
+                                );
+                            }
+                        }
                     }
                     if !self.add_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.add_error);
