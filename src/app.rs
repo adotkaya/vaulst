@@ -44,6 +44,8 @@ pub struct VaulstApp {
     pub pending_action: PendingAction,
     pub clipboard_copied_at: Option<std::time::Instant>,
     pub active_tab: crate::ui::insights::Tab,
+    pub add_show_password: bool,
+    pub edit_show_password: bool,
 }
 
 impl VaulstApp {
@@ -80,6 +82,8 @@ impl VaulstApp {
             pending_action: PendingAction::None,
             clipboard_copied_at: None,
             active_tab: crate::ui::insights::Tab::Entries,
+            add_show_password: false,
+            edit_show_password: false,
         }
     }
 
@@ -101,6 +105,8 @@ impl VaulstApp {
         self.pending_action = PendingAction::None;
         self.clear_clipboard();
         self.clipboard_copied_at = None;
+        self.add_show_password = false;
+        self.edit_show_password = false;
     }
 
     fn clear_clipboard(&self) {
@@ -740,11 +746,16 @@ impl VaulstApp {
                         ui.label("Password:");
                         ui.add(
                             egui::TextEdit::singleline(&mut self.edit_password)
-                                .password(true),
+                                .password(!self.edit_show_password),
                         );
+                        let show_label = if self.edit_show_password { "Hide" } else { "Show" };
+                        if ui.button(show_label).clicked() {
+                            self.edit_show_password = !self.edit_show_password;
+                        }
                         if ui.button("Generate").clicked() {
                             let config = crate::generator::GeneratorConfig::default();
                             self.edit_password = crate::generator::generate(&config);
+                            self.edit_show_password = true;
                         }
                     });
                     if !self.edit_password.is_empty() {
@@ -794,6 +805,7 @@ impl VaulstApp {
                 self.edit_name.clear();
                 self.edit_password.clear();
                 self.edit_error.clear();
+                self.edit_show_password = false;
             }
 
             if should_save {
@@ -819,6 +831,7 @@ impl VaulstApp {
                         self.edit_name.clear();
                         self.edit_password.clear();
                         self.edit_error.clear();
+                        self.edit_show_password = false;
                     }
                     Err(e) => {
                         self.edit_error = format!("Save failed: {}", e);
@@ -893,11 +906,17 @@ impl VaulstApp {
                     ui.horizontal(|ui| {
                         ui.label("Password:");
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.add_password).password(true),
+                            egui::TextEdit::singleline(&mut self.add_password)
+                                .password(!self.add_show_password),
                         );
+                        let show_label = if self.add_show_password { "Hide" } else { "Show" };
+                        if ui.button(show_label).clicked() {
+                            self.add_show_password = !self.add_show_password;
+                        }
                         if ui.button("Generate").clicked() {
                             let config = crate::generator::GeneratorConfig::default();
                             self.add_password = crate::generator::generate(&config);
+                            self.add_show_password = true;
                         }
                     });
                     if !self.add_password.is_empty() {
@@ -943,6 +962,7 @@ impl VaulstApp {
                 self.add_name.clear();
                 self.add_password.clear();
                 self.add_error.clear();
+                self.add_show_password = false;
             }
 
             if should_save {
@@ -978,6 +998,7 @@ impl VaulstApp {
                         self.add_name.clear();
                         self.add_password.clear();
                         self.add_error.clear();
+                        self.add_show_password = false;
                     }
                     Err(e) => {
                         self.add_error = format!("Save failed: {}", e);
