@@ -548,21 +548,48 @@ impl VaulstApp {
                                         .color(egui::Color32::from_rgb(150, 150, 150)),
                                 );
                                 ui.strong(
+                                    egui::RichText::new("URL")
+                                        .size(13.0)
+                                        .color(egui::Color32::from_rgb(150, 150, 150)),
+                                );
+                                ui.strong(
                                     egui::RichText::new("Password")
                                         .size(13.0)
                                         .color(egui::Color32::from_rgb(150, 150, 150)),
                                 );
                                 ui.strong("");
                                 ui.strong("");
+                                ui.strong("");
+                                ui.strong("");
                                 ui.end_row();
 
                                 for entry in &filtered_entries {
                                     ui.add_sized(
-                                        [ui.available_width(), 40.0],
+                                        [180.0, 40.0],
                                         egui::Label::new(
                                             egui::RichText::new(&entry.name).size(15.0),
                                         ),
                                     );
+
+                                    if entry.url.is_empty() {
+                                        ui.add_sized(
+                                            [180.0, 40.0],
+                                            egui::Label::new(
+                                                egui::RichText::new("—")
+                                                    .size(13.0)
+                                                    .color(egui::Color32::from_rgb(80, 80, 80)),
+                                            ),
+                                        );
+                                    } else {
+                                        ui.add_sized(
+                                            [180.0, 40.0],
+                                            egui::Label::new(
+                                                egui::RichText::new(&entry.url)
+                                                    .size(13.0)
+                                                    .color(egui::Color32::from_rgb(140, 180, 220)),
+                                            ),
+                                        );
+                                    }
 
                                     let show_plain = self
                                         .revealed_passwords
