@@ -23,6 +23,7 @@ pub enum SortField {
 pub enum PendingAction {
     Copy(String),
     Show(String),
+    Export,
     None,
 }
 
@@ -75,9 +76,8 @@ pub struct VaulstApp {
     pub edit_url: String,
     pub edit_notes: String,
     pub edit_tags: String,
+    pub csv_message_at: Option<std::time::Instant>,
     pub csv_message: String,
-    pub show_import_dialog: bool,
-    pub import_path: String,
 }
 
 impl VaulstApp {
@@ -138,9 +138,8 @@ impl VaulstApp {
             edit_url: String::new(),
             edit_notes: String::new(),
             edit_tags: String::new(),
+            csv_message_at: None,
             csv_message: String::new(),
-            show_import_dialog: false,
-            import_path: String::new(),
         }
     }
 
@@ -184,6 +183,27 @@ impl VaulstApp {
         self.edit_url.clear();
         self.edit_notes.clear();
         self.edit_tags.clear();
+    }
+
+    fn do_export_csv(&mut self) {
+        let path = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("vaulst_export.csv")
+            .save_file();
+        if let Some(path) = path {
+            if let Some(ref s) = self.session {
+                let vault = crate::vault::Vault { entries: s.entries.clone() };
+                match vault.export_csv(&path) {
+                    Ok(()) => self.set_csv_message(format!("Exported to {}", path.display())),
+                    Err(e) => self.set_csv_message(format!("Export failed: {}", e)),
+                }
+            }
+        }
+    }
+
+    fn set_csv_message(&mut self, msg: String) {
+        self.csv_message = msg;
+        self.csv_message_at = Some(std::time::Instant::now());
     }
 
     fn clear_clipboard(&self) {
@@ -551,18 +571,32 @@ impl VaulstApp {
                                     self.show_add_dialog = true;
                                 }
                                 if ui.button("Export CSV").clicked() {
-                                    if let Some(ref s) = self.session {
-                                        let vault = crate::vault::Vault { entries: s.entries.clone() };
-                                        let ts = chrono::Utc::now().format("%Y%m%d-%H%M%S");
-                                        let path = std::path::PathBuf::from(format!("vaulst_export_{}.csv", ts));
-                                        match vault.export_csv(&path) {
-                                            Ok(()) => self.csv_message = format!("Exported to {}", path.display()),
-                                            Err(e) => self.csv_message = format!("Export failed: {}", e),
-                                        }
+                                    self.session.as_mut().map(|s| s.touch());
+                                    if self.session.as_ref().map_or(false, |s| s.is_master_verified()) {
+                                        self.do_export_csv();
+                                    } else {
+                                        self.pending_action = PendingAction::Export;
+                                        self.show_verify = true;
+                                        self.verify_password.clear();
+                                        self.verify_error.clear();
                                     }
                                 }
                                 if ui.button("Import CSV").clicked() {
-                                    self.show_import_dialog = true;
+                                    if let Some(path) = rfd::FileDialog::new()
+                                        .add_filter("CSV", &["csv"])
+                                        .pick_file()
+                                    {
+                                        if let Some(ref mut s) = self.session {
+                                            let mut vault = crate::vault::Vault { entries: s.entries.clone() };
+                                            match vault.import_csv(&path) {
+                                                Ok(count) => {
+                                                    s.entries = vault.entries;
+                                                    self.set_csv_message(format!("Imported {} entries", count));
+                                                }
+                                                Err(e) => self.set_csv_message(format!("Import failed: {}", e)),
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             let total =
@@ -590,12 +624,6 @@ impl VaulstApp {
                             );
                         },
                     );
-                    if !self.csv_message.is_empty() {
-                        ui.label(
-                            egui::RichText::new(&self.csv_message)
-                                .color(egui::Color32::from_rgb(140, 200, 140)),
-                        );
-                    }
                 });
             });
 
@@ -972,6 +1000,9 @@ impl VaulstApp {
                         self.revealed_passwords
                             .insert(id, std::time::Instant::now());
                     }
+                    PendingAction::Export => {
+                        self.do_export_csv();
+                    }
                     PendingAction::None => {}
                 }
                 self.show_verify = false;
@@ -1286,45 +1317,6 @@ impl VaulstApp {
             }
         }
 
-        if self.show_import_dialog {
-            let mut should_close = false;
-            egui::Window::new("Import CSV")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ctx, |ui| {
-                    ui.label("Path to CSV file:");
-                    ui.text_edit_singleline(&mut self.import_path);
-                    ui.horizontal(|ui| {
-                        if ui.button("Import").clicked() {
-                            let path = std::path::PathBuf::from(self.import_path.trim());
-                            if path.exists() {
-                                if let Some(ref mut s) = self.session {
-                                    let mut vault = crate::vault::Vault { entries: s.entries.clone() };
-                                    match vault.import_csv(&path) {
-                                        Ok(count) => {
-                                            s.entries = vault.entries;
-                                            self.csv_message = format!("Imported {} entries", count);
-                                            should_close = true;
-                                        }
-                                        Err(e) => self.csv_message = format!("Import failed: {}", e),
-                                    }
-                                }
-                            } else {
-                                self.csv_message = "File not found.".into();
-                            }
-                        }
-                        if ui.button("Cancel").clicked() {
-                            should_close = true;
-                        }
-                    });
-                });
-            if should_close {
-                self.show_import_dialog = false;
-                self.import_path.clear();
-            }
-        }
-
         if self.show_add_dialog {
             let mut should_save = false;
             let mut should_cancel = false;
@@ -1502,6 +1494,30 @@ impl VaulstApp {
                     }
                 }
             }
+        }
+
+        // toast overlay for transient messages
+        if let Some(at) = self.csv_message_at {
+            if at.elapsed() > std::time::Duration::from_secs(5) {
+                self.csv_message.clear();
+                self.csv_message_at = None;
+            }
+        }
+        if !self.csv_message.is_empty() {
+            egui::Area::new(egui::Id::new("csv_toast"))
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -40.0])
+                .show(ctx, |ui| {
+                    egui::Frame::none()
+                        .fill(egui::Color32::from_rgba_premultiplied(20, 20, 20, 220))
+                        .rounding(4.0)
+                        .inner_margin(egui::Margin::symmetric(16.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new(&self.csv_message)
+                                    .color(egui::Color32::from_rgb(180, 220, 180)),
+                            );
+                        });
+                });
         }
     }
 }
