@@ -1,5 +1,6 @@
 mod app;
 mod crypto;
+mod generator;
 mod session;
 mod ui;
 mod vault;
