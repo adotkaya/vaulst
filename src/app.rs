@@ -45,6 +45,8 @@ pub struct VaulstApp {
     pub edit_password: String,
     pub edit_error: String,
     pub delete_confirm_id: Option<String>,
+    pub show_detail_dialog: bool,
+    pub detail_entry_id: Option<String>,
     pub show_verify: bool,
     pub verify_password: String,
     pub verify_error: String,
@@ -103,6 +105,8 @@ impl VaulstApp {
             edit_password: String::new(),
             edit_error: String::new(),
             delete_confirm_id: None,
+            show_detail_dialog: false,
+            detail_entry_id: None,
             show_verify: false,
             verify_password: String::new(),
             verify_error: String::new(),
@@ -147,6 +151,8 @@ impl VaulstApp {
         self.edit_password.clear();
         self.edit_error.clear();
         self.delete_confirm_id = None;
+        self.show_detail_dialog = false;
+        self.detail_entry_id = None;
         self.show_verify = false;
         self.verify_password.clear();
         self.pending_action = PendingAction::None;
@@ -649,12 +655,16 @@ impl VaulstApp {
                                 ui.end_row();
 
                                 for entry in &filtered_entries {
-                                    ui.add_sized(
+                                    if ui.add_sized(
                                         [180.0, 40.0],
-                                        egui::Label::new(
+                                        egui::Button::new(
                                             egui::RichText::new(&entry.name).size(15.0),
-                                        ),
-                                    );
+                                        ).frame(false),
+                                    ).clicked() {
+                                        touched = true;
+                                        self.detail_entry_id = Some(entry.id.clone());
+                                        self.show_detail_dialog = true;
+                                    }
 
                                     if entry.url.is_empty() {
                                         ui.add_sized(
@@ -1074,6 +1084,72 @@ impl VaulstApp {
                     eprintln!("Failed to save after delete: {}", e);
                 }
                 self.delete_confirm_id = None;
+            }
+        }
+
+        if self.show_detail_dialog {
+            let mut should_close = false;
+            if let Some(ref id) = self.detail_entry_id.clone() {
+                if let Some(ref s) = self.session {
+                    if let Some(entry) = s.entries.iter().find(|e| e.id == *id) {
+                        egui::Window::new("Entry Details")
+                            .collapsible(false)
+                            .resizable(false)
+                            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                            .show(ctx, |ui| {
+                                ui.strong(egui::RichText::new(&entry.name).size(17.0));
+                                ui.separator();
+                                ui.horizontal(|ui| {
+                                    ui.label("URL:");
+                                    ui.add(egui::Label::new(if entry.url.is_empty() { "—" } else { &entry.url }));
+                                    if !entry.url.is_empty() && ui.button("Copy").clicked() {
+                                        if let Ok(mut cb) = arboard::Clipboard::new() {
+                                            let _ = cb.set_text(&entry.url);
+                                        }
+                                        self.clipboard_copied_at = Some(std::time::Instant::now());
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label("Password:");
+                                    ui.colored_label(egui::Color32::LIGHT_GRAY, "··········");
+                                    if ui.button("Copy").clicked() {
+                                        if let Ok(mut cb) = arboard::Clipboard::new() {
+                                            let _ = cb.set_text(&entry.password);
+                                        }
+                                        self.clipboard_copied_at = Some(std::time::Instant::now());
+                                    }
+                                    if ui.button("Show").clicked() {
+                                        self.revealed_passwords.insert(entry.id.clone(), std::time::Instant::now());
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label("Tags:");
+                                    ui.add(egui::Label::new(if entry.tags.is_empty() { "—" } else { &entry.tags }));
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label("Notes:");
+                                    ui.add(egui::Label::new(if entry.notes.is_empty() { "—" } else { &entry.notes }));
+                                });
+                                ui.separator();
+                                ui.horizontal(|ui| {
+                                    ui.label("Created:");
+                                    ui.add(egui::Label::new(&entry.created_at).wrap(true));
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label("Updated:");
+                                    ui.add(egui::Label::new(&entry.updated_at).wrap(true));
+                                });
+                                ui.add_space(8.0);
+                                if ui.button("Close").clicked() {
+                                    should_close = true;
+                                }
+                            });
+                    }
+                }
+            }
+            if should_close {
+                self.show_detail_dialog = false;
+                self.detail_entry_id = None;
             }
         }
 
