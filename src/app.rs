@@ -616,21 +616,21 @@ impl VaulstApp {
                             .collect()
                     };
 
-                // apply sort
-                match self.sort_field {
-                    SortField::Name => {
-                        filtered_entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-                    }
-                    SortField::Url => {
-                        filtered_entries.sort_by(|a, b| a.url.to_lowercase().cmp(&b.url.to_lowercase()));
-                    }
-                    SortField::UpdatedAt => {
-                        filtered_entries.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-                    }
-                }
-                if !self.sort_asc {
-                    filtered_entries.reverse();
-                }
+                // apply sort: favorites first, then field sort
+                filtered_entries.sort_by(|a, b| {
+                    b.favorite.cmp(&a.favorite).then_with(|| {
+                        let cmp = match self.sort_field {
+                            SortField::Name => {
+                                a.name.to_lowercase().cmp(&b.name.to_lowercase())
+                            }
+                            SortField::Url => {
+                                a.url.to_lowercase().cmp(&b.url.to_lowercase())
+                            }
+                            SortField::UpdatedAt => a.updated_at.cmp(&b.updated_at),
+                        };
+                        if self.sort_asc { cmp } else { cmp.reverse() }
+                    })
+                });
 
                 if filtered_entries.is_empty() {
                     ui.vertical_centered(|ui| {
@@ -657,6 +657,7 @@ impl VaulstApp {
                 ui.add_space(4.0);
 
                 let mut touched = false;
+                let mut fav_toggles: Vec<String> = Vec::new();
                 egui::ScrollArea::vertical()
                     .auto_shrink([false; 2])
                     .show(ui, |ui| {
@@ -665,6 +666,16 @@ impl VaulstApp {
                             .spacing([24.0, 16.0])
                             .min_col_width(100.0)
                             .show(ui, |ui| {
+                                // Star column
+                                ui.add_sized(
+                                    [32.0, 20.0],
+                                    egui::Label::new(
+                                        egui::RichText::new("★")
+                                            .size(13.0)
+                                            .color(egui::Color32::from_rgb(150, 150, 150)),
+                                    ),
+                                );
+
                                 // Name header (sortable)
                                 let name_label = if self.sort_field == SortField::Name {
                                     if self.sort_asc { "Name ▲" } else { "Name ▼" }
@@ -703,6 +714,19 @@ impl VaulstApp {
                                 ui.end_row();
 
                                 for entry in &filtered_entries {
+                                    let star = if entry.favorite { "★" } else { "☆" };
+                                    if ui.add_sized(
+                                        [32.0, 40.0],
+                                        egui::Button::new(
+                                            egui::RichText::new(star)
+                                                .size(15.0)
+                                                .color(egui::Color32::from_rgb(220, 180, 40)),
+                                        ).frame(false),
+                                    ).clicked() {
+                                        touched = true;
+                                        fav_toggles.push(entry.id.clone());
+                                    }
+
                                     if ui.add_sized(
                                         [180.0, 40.0],
                                         egui::Button::new(
@@ -820,7 +844,14 @@ impl VaulstApp {
                             }
                         });
                 });
-            if touched {
+                for id in fav_toggles {
+                    if let Some(ref mut s) = self.session {
+                        if let Some(e) = s.entries.iter_mut().find(|e| e.id == id) {
+                            e.favorite = !e.favorite;
+                        }
+                    }
+                }
+                if touched {
                 self.session.as_mut().unwrap().touch();
             }
         });
@@ -1347,6 +1378,7 @@ impl VaulstApp {
                     url: self.add_url.clone(),
                     notes: self.add_notes.clone(),
                     tags: self.add_tags.clone(),
+                    favorite: false,
                     created_at: now.clone(),
                     updated_at: now,
                 };

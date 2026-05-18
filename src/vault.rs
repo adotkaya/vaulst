@@ -18,6 +18,8 @@ pub struct Entry {
     pub notes: String,
     #[serde(default)]
     pub tags: String,
+    #[serde(default)]
+    pub favorite: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -51,6 +53,7 @@ impl Vault {
             url,
             notes,
             tags,
+            favorite: false,
             created_at: now.clone(),
             updated_at: now,
         };
