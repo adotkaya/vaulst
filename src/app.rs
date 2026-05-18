@@ -155,8 +155,8 @@ impl VaulstApp {
                                     &self.vault_path,
                                     &self.master_password,
                                 ) {
-                                    Ok(key) => {
-                                        let session = Session::new(vault.entries, key);
+                                    Ok((key, salt)) => {
+                                        let session = Session::new(vault.entries, key, salt);
                                         self.session = Some(session);
                                         self.master_password.clear();
                                         self.master_password_confirm.clear();
@@ -209,8 +209,8 @@ impl VaulstApp {
                                     &self.vault_path,
                                     &self.master_password,
                                 ) {
-                                    Ok((vault, key)) => {
-                                        let session = Session::new(vault.entries, key);
+                                    Ok((vault, key, salt)) => {
+                                        let session = Session::new(vault.entries, key, salt);
                                         self.session = Some(session);
                                         self.master_password.clear();
                                         self.screen = AppScreen::Vault;

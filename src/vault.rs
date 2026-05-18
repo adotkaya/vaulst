@@ -86,7 +86,7 @@ impl Vault {
         &self,
         path: &Path,
         master_password: &str,
-    ) -> Result<Zeroizing<[u8; KEY_SIZE]>, String> {
+    ) -> Result<(Zeroizing<[u8; KEY_SIZE]>, [u8; SALT_SIZE]), String> {
         let salt = crypto::generate_salt();
         let key: Zeroizing<[u8; KEY_SIZE]> = crypto::derive_key(master_password, &salt)?;
         let json = serde_json::to_vec(self).map_err(|e| format!("Serialization failed: {}", e))?;
@@ -99,13 +99,31 @@ impl Vault {
             .map_err(|e| format!("Write nonce failed: {}", e))?;
         file.write_all(&ciphertext)
             .map_err(|e| format!("Write ciphertext failed: {}", e))?;
-        Ok(key)
+        Ok((key, salt))
+    }
+
+    pub fn save_with_key(
+        &self,
+        path: &Path,
+        key: &[u8; KEY_SIZE],
+        salt: &[u8; SALT_SIZE],
+    ) -> Result<(), String> {
+        let json = serde_json::to_vec(self).map_err(|e| format!("Serialization failed: {}", e))?;
+        let (ciphertext, nonce) = crypto::encrypt(key, &json)?;
+        let mut file = fs::File::create(path).map_err(|e| format!("File create failed: {}", e))?;
+        file.write_all(salt)
+            .map_err(|e| format!("Write salt failed: {}", e))?;
+        file.write_all(&nonce)
+            .map_err(|e| format!("Write nonce failed: {}", e))?;
+        file.write_all(&ciphertext)
+            .map_err(|e| format!("Write ciphertext failed: {}", e))?;
+        Ok(())
     }
 
     pub fn load_from_file(
         path: &Path,
         master_password: &str,
-    ) -> Result<(Self, Zeroizing<[u8; KEY_SIZE]>), String> {
+    ) -> Result<(Self, Zeroizing<[u8; KEY_SIZE]>, [u8; SALT_SIZE]), String> {
         let mut file = fs::File::open(path).map_err(|e| format!("File open failed: {}", e))?;
 
         let mut salt = [0u8; SALT_SIZE];
@@ -124,7 +142,7 @@ impl Vault {
         let json = crypto::decrypt(&key, &ciphertext, &nonce)?;
         let vault: Vault =
             serde_json::from_slice(&json).map_err(|e| format!("Deserialization failed: {}", e))?;
-        Ok((vault, key))
+        Ok((vault, key, salt))
     }
 }
 
@@ -168,7 +186,7 @@ mod tests {
         let password = "my_secure_master_password";
 
         vault.save_to_file(&path, password).unwrap();
-        let (loaded, _key) = Vault::load_from_file(&path, password).unwrap();
+        let (loaded, _key, _salt) = Vault::load_from_file(&path, password).unwrap();
 
         assert_eq!(loaded.entries.len(), 2);
         assert_eq!(loaded.entries[0].name, "TestSite");

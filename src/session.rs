@@ -8,15 +8,21 @@ const MASTER_VERIFY_TIMEOUT: Duration = Duration::from_secs(120);
 pub struct Session {
     pub entries: Vec<Entry>,
     pub vault_key: Zeroizing<[u8; crate::crypto::KEY_SIZE]>,
+    pub salt: [u8; crate::crypto::SALT_SIZE],
     last_activity: Instant,
     master_verified_at: Option<Instant>,
 }
 
 impl Session {
-    pub fn new(entries: Vec<Entry>, vault_key: Zeroizing<[u8; crate::crypto::KEY_SIZE]>) -> Self {
+    pub fn new(
+        entries: Vec<Entry>,
+        vault_key: Zeroizing<[u8; crate::crypto::KEY_SIZE]>,
+        salt: [u8; crate::crypto::SALT_SIZE],
+    ) -> Self {
         Session {
             entries,
             vault_key,
+            salt,
             last_activity: Instant::now(),
             master_verified_at: None,
         }
