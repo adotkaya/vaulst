@@ -1,0 +1,199 @@
+use crate::crypto::{self, KEY_SIZE, NONCE_SIZE, SALT_SIZE};
+use chrono::Utc;
+use rand::Rng;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::Path;
+use zeroize::Zeroizing;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Entry {
+    pub id: String,
+    pub name: String,
+    pub password: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Vault {
+    pub entries: Vec<Entry>,
+}
+
+fn generate_id() -> String {
+    rand::thread_rng()
+        .sample_iter(&rand::distributions::Alphanumeric)
+        .take(16)
+        .map(char::from)
+        .collect()
+}
+
+impl Vault {
+    pub fn new() -> Self {
+        Vault {
+            entries: Vec::new(),
+        }
+    }
+
+    pub fn add_entry(&mut self, name: String, password: String) -> Entry {
+        let now = Utc::now().to_rfc3339();
+        let entry = Entry {
+            id: generate_id(),
+            name,
+            password,
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        self.entries.push(entry.clone());
+        entry
+    }
+
+    pub fn update_entry(&mut self, id: &str, name: String, password: String) -> bool {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
+            entry.name = name;
+            entry.password = password;
+            entry.updated_at = Utc::now().to_rfc3339();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn delete_entry(&mut self, id: &str) -> bool {
+        let len = self.entries.len();
+        self.entries.retain(|e| e.id != id);
+        self.entries.len() < len
+    }
+
+    pub fn get_entry(&self, id: &str) -> Option<&Entry> {
+        self.entries.iter().find(|e| e.id == id)
+    }
+
+    pub fn search(&self, query: &str) -> Vec<&Entry> {
+        if query.is_empty() {
+            self.entries.iter().collect()
+        } else {
+            let q = query.to_lowercase();
+            self.entries
+                .iter()
+                .filter(|e| e.name.to_lowercase().contains(&q))
+                .collect()
+        }
+    }
+
+    pub fn save_to_file(&self, path: &Path, master_password: &str) -> Result<(), String> {
+        let salt = crypto::generate_salt();
+        let key: Zeroizing<[u8; KEY_SIZE]> = crypto::derive_key(master_password, &salt)?;
+        let json = serde_json::to_vec(self).map_err(|e| format!("Serialization failed: {}", e))?;
+        let (ciphertext, nonce) = crypto::encrypt(&key, &json)?;
+
+        let mut file = fs::File::create(path).map_err(|e| format!("File create failed: {}", e))?;
+        file.write_all(&salt)
+            .map_err(|e| format!("Write salt failed: {}", e))?;
+        file.write_all(&nonce)
+            .map_err(|e| format!("Write nonce failed: {}", e))?;
+        file.write_all(&ciphertext)
+            .map_err(|e| format!("Write ciphertext failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path, master_password: &str) -> Result<Self, String> {
+        let mut file = fs::File::open(path).map_err(|e| format!("File open failed: {}", e))?;
+
+        let mut salt = [0u8; SALT_SIZE];
+        file.read_exact(&mut salt)
+            .map_err(|e| format!("Read salt failed: {}", e))?;
+
+        let mut nonce = [0u8; NONCE_SIZE];
+        file.read_exact(&mut nonce)
+            .map_err(|e| format!("Read nonce failed: {}", e))?;
+
+        let mut ciphertext = Vec::new();
+        file.read_to_end(&mut ciphertext)
+            .map_err(|e| format!("Read ciphertext failed: {}", e))?;
+
+        let key = crypto::derive_key(master_password, &salt)?;
+        let json = crypto::decrypt(&key, &ciphertext, &nonce)?;
+        let vault: Vault =
+            serde_json::from_slice(&json).map_err(|e| format!("Deserialization failed: {}", e))?;
+        Ok(vault)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_vault_path() -> PathBuf {
+        let mut path = std::env::temp_dir();
+        path.push("vaulst_test.dat");
+        let _ = fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn test_add_and_search() {
+        let mut vault = Vault::new();
+        vault.add_entry("GitHub".into(), "gh_secret123".into());
+        vault.add_entry("Gmail".into(), "gm_pass456".into());
+
+        assert_eq!(vault.entries.len(), 2);
+
+        let results = vault.search("git");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].name, "GitHub");
+
+        let results = vault.search("");
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn test_save_load_roundtrip() {
+        let mut vault = Vault::new();
+        vault.add_entry("TestSite".into(), "test_pass!".into());
+        vault.add_entry("AnotherSite".into(), "another_pass".into());
+
+        let path = temp_vault_path();
+        let password = "my_secure_master_password";
+
+        vault.save_to_file(&path, password).unwrap();
+        let loaded = Vault::load_from_file(&path, password).unwrap();
+
+        assert_eq!(loaded.entries.len(), 2);
+        assert_eq!(loaded.entries[0].name, "TestSite");
+        assert_eq!(loaded.entries[0].password, "test_pass!");
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_wrong_password_fails_to_load() {
+        let mut vault = Vault::new();
+        vault.add_entry("Site".into(), "pass".into());
+
+        let path = temp_vault_path();
+        vault.save_to_file(&path, "correct_password").unwrap();
+
+        let result = Vault::load_from_file(&path, "wrong_password");
+        assert!(result.is_err());
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_update_and_delete() {
+        let mut vault = Vault::new();
+        let entry = vault.add_entry("OldName".into(), "old_pass".into());
+
+        assert!(vault.update_entry(&entry.id, "NewName".into(), "new_pass".into()));
+        assert_eq!(vault.entries[0].name, "NewName");
+        assert_eq!(vault.entries[0].password, "new_pass");
+
+        assert!(vault.delete_entry(&entry.id));
+        assert_eq!(vault.entries.len(), 0);
+
+        assert!(!vault.delete_entry("nonexistent"));
+    }
+}
