@@ -43,6 +43,7 @@ pub struct VaulstApp {
     pub verify_error: String,
     pub pending_action: PendingAction,
     pub clipboard_copied_at: Option<std::time::Instant>,
+    pub active_tab: crate::ui::insights::Tab,
 }
 
 impl VaulstApp {
@@ -78,6 +79,7 @@ impl VaulstApp {
             verify_error: String::new(),
             pending_action: PendingAction::None,
             clipboard_copied_at: None,
+            active_tab: crate::ui::insights::Tab::Entries,
         }
     }
 
@@ -378,21 +380,36 @@ impl VaulstApp {
                     ui.heading(
                         egui::RichText::new("Vault").size(20.0),
                     );
-                    ui.add_space(16.0);
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.search_query)
-                            .hint_text("Search entries...")
-                            .desired_width(260.0),
+                    ui.add_space(8.0);
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        crate::ui::insights::Tab::Entries,
+                        "Entries",
                     );
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        crate::ui::insights::Tab::Insights,
+                        "Insights",
+                    );
+                    if self.active_tab == crate::ui::insights::Tab::Entries {
+                        ui.add_space(8.0);
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.search_query)
+                                .hint_text("Search entries...")
+                                .desired_width(260.0),
+                        );
+                    }
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
                             if ui.button("Lock").clicked() {
                                 self.lock();
                             }
-                            if ui.button("+ Add").clicked() {
-                                self.session.as_mut().map(|s| s.touch());
-                                self.show_add_dialog = true;
+                            if self.active_tab == crate::ui::insights::Tab::Entries {
+                                if ui.button("+ Add").clicked() {
+                                    self.session.as_mut().map(|s| s.touch());
+                                    self.show_add_dialog = true;
+                                }
                             }
                             let total =
                                 self.session.as_ref().map_or(0, |s| s.entries.len());
@@ -455,6 +472,13 @@ impl VaulstApp {
                         return;
                     }
                 };
+
+                if self.active_tab == crate::ui::insights::Tab::Insights {
+                    if let Some(ref s) = self.session {
+                        crate::ui::insights::render_insights(ui, s);
+                    }
+                    return;
+                }
 
                 let filtered_entries: Vec<&crate::vault::Entry> =
                     if self.search_query.is_empty() {
