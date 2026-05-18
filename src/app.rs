@@ -45,6 +45,12 @@ pub struct VaulstApp {
     pub clipboard_copied_at: Option<std::time::Instant>,
     pub active_tab: crate::ui::insights::Tab,
     pub add_show_password: bool,
+    pub add_show_gen_config: bool,
+    pub add_gen_length: String,
+    pub add_gen_uppercase: bool,
+    pub add_gen_lowercase: bool,
+    pub add_gen_digits: bool,
+    pub add_gen_symbols: bool,
     pub add_url: String,
     pub add_notes: String,
     pub edit_show_password: bool,
@@ -87,6 +93,12 @@ impl VaulstApp {
             clipboard_copied_at: None,
             active_tab: crate::ui::insights::Tab::Entries,
             add_show_password: false,
+            add_show_gen_config: false,
+            add_gen_length: "20".into(),
+            add_gen_uppercase: true,
+            add_gen_lowercase: true,
+            add_gen_digits: true,
+            add_gen_symbols: true,
             add_url: String::new(),
             add_notes: String::new(),
             edit_show_password: false,
@@ -114,6 +126,12 @@ impl VaulstApp {
         self.clear_clipboard();
         self.clipboard_copied_at = None;
         self.add_show_password = false;
+        self.add_show_gen_config = false;
+        self.add_gen_length = "20".into();
+        self.add_gen_uppercase = true;
+        self.add_gen_lowercase = true;
+        self.add_gen_digits = true;
+        self.add_gen_symbols = true;
         self.add_url.clear();
         self.add_notes.clear();
         self.edit_show_password = false;
@@ -975,11 +993,39 @@ impl VaulstApp {
                             self.add_show_password = !self.add_show_password;
                         }
                         if ui.button("Generate").clicked() {
-                            let config = crate::generator::GeneratorConfig::default();
+                            let length: usize = self.add_gen_length.parse().unwrap_or(20).max(4);
+                            let config = crate::generator::GeneratorConfig {
+                                length,
+                                use_uppercase: self.add_gen_uppercase,
+                                use_lowercase: self.add_gen_lowercase,
+                                use_digits: self.add_gen_digits,
+                                use_symbols: self.add_gen_symbols,
+                            };
                             self.add_password = crate::generator::generate(&config);
                             self.add_show_password = true;
                         }
+                        let gear = if self.add_show_gen_config { "▲" } else { "⚙" };
+                        if ui.button(gear).clicked() {
+                            self.add_show_gen_config = !self.add_show_gen_config;
+                        }
                     });
+                    // generator config panel
+                    if self.add_show_gen_config {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label("Length:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.add_gen_length)
+                                    .desired_width(40.0),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.add_gen_uppercase, "A-Z");
+                            ui.checkbox(&mut self.add_gen_lowercase, "a-z");
+                            ui.checkbox(&mut self.add_gen_digits, "0-9");
+                            ui.checkbox(&mut self.add_gen_symbols, "!@#");
+                        });
+                    }
                     if !self.add_password.is_empty() {
                         ui.add_space(4.0);
                         render_strength_bar(ui, &self.add_password);
@@ -1040,6 +1086,7 @@ impl VaulstApp {
                 self.add_notes.clear();
                 self.add_error.clear();
                 self.add_show_password = false;
+                self.add_show_gen_config = false;
             }
 
             if should_save {
@@ -1080,6 +1127,7 @@ impl VaulstApp {
                         self.add_notes.clear();
                         self.add_error.clear();
                         self.add_show_password = false;
+                        self.add_show_gen_config = false;
                     }
                     Err(e) => {
                         self.add_error = format!("Save failed: {}", e);
