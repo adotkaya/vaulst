@@ -45,7 +45,11 @@ pub struct VaulstApp {
     pub clipboard_copied_at: Option<std::time::Instant>,
     pub active_tab: crate::ui::insights::Tab,
     pub add_show_password: bool,
+    pub add_url: String,
+    pub add_notes: String,
     pub edit_show_password: bool,
+    pub edit_url: String,
+    pub edit_notes: String,
 }
 
 impl VaulstApp {
@@ -83,7 +87,11 @@ impl VaulstApp {
             clipboard_copied_at: None,
             active_tab: crate::ui::insights::Tab::Entries,
             add_show_password: false,
+            add_url: String::new(),
+            add_notes: String::new(),
             edit_show_password: false,
+            edit_url: String::new(),
+            edit_notes: String::new(),
         }
     }
 
@@ -106,7 +114,11 @@ impl VaulstApp {
         self.clear_clipboard();
         self.clipboard_copied_at = None;
         self.add_show_password = false;
+        self.add_url.clear();
+        self.add_notes.clear();
         self.edit_show_password = false;
+        self.edit_url.clear();
+        self.edit_notes.clear();
     }
 
     fn clear_clipboard(&self) {
@@ -622,6 +634,8 @@ impl VaulstApp {
                                     self.edit_entry_id = Some(entry.id.clone());
                                     self.edit_name = entry.name.clone();
                                     self.edit_password.clone_from(&entry.password);
+                                    self.edit_url.clone_from(&entry.url);
+                                    self.edit_notes.clone_from(&entry.notes);
                                     self.edit_error.clear();
                                     self.show_edit_dialog = true;
                                 }
@@ -780,6 +794,20 @@ impl VaulstApp {
                             }
                         }
                     }
+                    ui.horizontal(|ui| {
+                        ui.label("URL:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.edit_url)
+                                .hint_text("https://example.com"),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Notes:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.edit_notes)
+                                .hint_text("optional notes"),
+                        );
+                    });
                     if !self.edit_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.edit_error);
                     }
@@ -804,6 +832,8 @@ impl VaulstApp {
                 self.edit_entry_id = None;
                 self.edit_name.clear();
                 self.edit_password.clear();
+                self.edit_url.clear();
+                self.edit_notes.clear();
                 self.edit_error.clear();
                 self.edit_show_password = false;
             }
@@ -818,6 +848,8 @@ impl VaulstApp {
                 {
                     entry.name = self.edit_name.clone();
                     entry.password = self.edit_password.clone();
+                    entry.url = self.edit_url.clone();
+                    entry.notes = self.edit_notes.clone();
                     entry.updated_at = chrono::Utc::now().to_rfc3339();
                 }
 
@@ -830,6 +862,8 @@ impl VaulstApp {
                         self.edit_entry_id = None;
                         self.edit_name.clear();
                         self.edit_password.clear();
+                        self.edit_url.clear();
+                        self.edit_notes.clear();
                         self.edit_error.clear();
                         self.edit_show_password = false;
                     }
@@ -938,6 +972,20 @@ impl VaulstApp {
                             }
                         }
                     }
+                    ui.horizontal(|ui| {
+                        ui.label("URL:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.add_url)
+                                .hint_text("https://example.com"),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Notes:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.add_notes)
+                                .hint_text("optional notes"),
+                        );
+                    });
                     if !self.add_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.add_error);
                     }
@@ -961,6 +1009,8 @@ impl VaulstApp {
                 self.show_add_dialog = false;
                 self.add_name.clear();
                 self.add_password.clear();
+                self.add_url.clear();
+                self.add_notes.clear();
                 self.add_error.clear();
                 self.add_show_password = false;
             }
@@ -980,6 +1030,8 @@ impl VaulstApp {
                     id,
                     name: self.add_name.clone(),
                     password: self.add_password.clone(),
+                    url: self.add_url.clone(),
+                    notes: self.add_notes.clone(),
                     created_at: now.clone(),
                     updated_at: now,
                 };
@@ -997,6 +1049,8 @@ impl VaulstApp {
                         self.show_add_dialog = false;
                         self.add_name.clear();
                         self.add_password.clear();
+                        self.add_url.clear();
+                        self.add_notes.clear();
                         self.add_error.clear();
                         self.add_show_password = false;
                     }
