@@ -447,6 +447,54 @@ impl VaulstApp {
     fn render_vault(&mut self, ctx: &egui::Context) {
         let locked = self.session.as_ref().map_or(true, |s| s.is_locked());
 
+        // keyboard shortcuts (only when vault is unlocked)
+        if !locked {
+            ctx.input_mut(|i| {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                    if self.show_detail_dialog {
+                        self.show_detail_dialog = false;
+                        self.detail_entry_id = None;
+                    } else if self.show_add_dialog {
+                        self.show_add_dialog = false;
+                        self.add_name.clear();
+                        self.add_password.clear();
+                        self.add_url.clear();
+                        self.add_notes.clear();
+                        self.add_tags.clear();
+                        self.add_error.clear();
+                        self.add_show_password = false;
+                        self.add_show_gen_config = false;
+                    } else if self.show_edit_dialog {
+                        self.show_edit_dialog = false;
+                        self.edit_entry_id = None;
+                        self.edit_name.clear();
+                        self.edit_password.clear();
+                        self.edit_url.clear();
+                        self.edit_notes.clear();
+                        self.edit_tags.clear();
+                        self.edit_error.clear();
+                        self.edit_show_password = false;
+                        self.edit_show_gen_config = false;
+                    } else if self.show_verify {
+                        self.show_verify = false;
+                        self.verify_password.clear();
+                        self.verify_error.clear();
+                        self.pending_action = PendingAction::None;
+                    } else if self.delete_confirm_id.is_some() {
+                        self.delete_confirm_id = None;
+                    }
+                }
+                if i.consume_key(egui::Modifiers::CTRL, egui::Key::N) {
+                    if !self.show_add_dialog && !self.show_edit_dialog && !self.show_detail_dialog && !self.show_verify {
+                        self.show_add_dialog = true;
+                    }
+                }
+                if i.consume_key(egui::Modifiers::CTRL, egui::Key::L) {
+                    self.lock();
+                }
+            });
+        }
+
         egui::TopBottomPanel::top("vault_topbar")
             .frame(egui::Frame {
                 inner_margin: egui::Margin::symmetric(28.0, 16.0),
