@@ -718,7 +718,15 @@ impl VaulstApp {
                             egui::TextEdit::singleline(&mut self.edit_password)
                                 .password(true),
                         );
+                        if ui.button("Generate").clicked() {
+                            let config = crate::generator::GeneratorConfig::default();
+                            self.edit_password = crate::generator::generate(&config);
+                        }
                     });
+                    if !self.edit_password.is_empty() {
+                        ui.add_space(4.0);
+                        render_strength_bar(ui, &self.edit_password);
+                    }
                     if !self.edit_error.is_empty() {
                         ui.colored_label(egui::Color32::RED, &self.edit_error);
                     }
