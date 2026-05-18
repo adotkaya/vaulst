@@ -290,118 +290,135 @@ impl VaulstApp {
     fn render_vault(&mut self, ctx: &egui::Context) {
         let locked = self.session.as_ref().map_or(true, |s| s.is_locked());
 
-        egui::TopBottomPanel::top("vault_topbar").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Vault");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.search_query)
-                        .hint_text("Search...")
-                        .desired_width(200.0),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Lock").clicked() {
-                        self.lock();
-                    }
-                    if ui.button("+ Add").clicked() {
-                        self.session.as_mut().map(|s| s.touch());
-                        self.show_add_dialog = true;
-                    }
-                    let total = self.session.as_ref().map_or(0, |s| s.entries.len());
-                    let shown = if self.search_query.is_empty() {
-                        total
-                    } else {
-                        let q = self.search_query.to_lowercase();
-                        self.session.as_ref().map_or(0, |s| {
-                            s.entries
-                                .iter()
-                                .filter(|e| e.name.to_lowercase().contains(&q))
-                                .count()
-                        })
-                    };
-                    if self.search_query.is_empty() {
-                        ui.label(format!("{} entries", total));
-                    } else {
-                        ui.label(format!("{}/{} entries", shown, total));
-                    }
+        egui::TopBottomPanel::top("vault_topbar")
+            .frame(egui::Frame {
+                inner_margin: egui::Margin::symmetric(16.0, 10.0),
+                ..Default::default()
+            })
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("Vault");
+                    ui.add_space(8.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.search_query)
+                            .hint_text("Search...")
+                            .desired_width(220.0),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Lock").clicked() {
+                            self.lock();
+                        }
+                        if ui.button("+ Add").clicked() {
+                            self.session.as_mut().map(|s| s.touch());
+                            self.show_add_dialog = true;
+                        }
+                        let total = self.session.as_ref().map_or(0, |s| s.entries.len());
+                        let shown = if self.search_query.is_empty() {
+                            total
+                        } else {
+                            let q = self.search_query.to_lowercase();
+                            self.session.as_ref().map_or(0, |s| {
+                                s.entries
+                                    .iter()
+                                    .filter(|e| e.name.to_lowercase().contains(&q))
+                                    .count()
+                            })
+                        };
+                        if self.search_query.is_empty() {
+                            ui.label(format!("{} entries", total));
+                        } else {
+                            ui.label(format!("{}/{} entries", shown, total));
+                        }
+                    });
                 });
             });
-        });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            if locked {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(40.0);
-                    ui.label("Session locked due to inactivity.");
-                    if ui.button("Return to Lock Screen").clicked() {
-                        self.lock();
-                    }
-                });
-                return;
-            }
-
-            let all_entries = match self.session {
-                Some(ref s) => &s.entries,
-                None => {
-                    ui.label("No vault loaded.");
+        egui::CentralPanel::default()
+            .frame(egui::Frame {
+                inner_margin: egui::Margin::symmetric(16.0, 10.0),
+                ..Default::default()
+            })
+            .show(ctx, |ui| {
+                if locked {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(60.0);
+                        ui.label("Session locked due to inactivity.");
+                        ui.add_space(8.0);
+                        if ui.button("Return to Lock Screen").clicked() {
+                            self.lock();
+                        }
+                    });
                     return;
                 }
-            };
 
-            let filtered_entries: Vec<&crate::vault::Entry> = if self.search_query.is_empty() {
-                all_entries.iter().collect()
-            } else {
-                let q = self.search_query.to_lowercase();
-                all_entries
-                    .iter()
-                    .filter(|e| e.name.to_lowercase().contains(&q))
-                    .collect()
-            };
-
-            if filtered_entries.is_empty() {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(60.0);
-                    if self.search_query.is_empty() {
-                        ui.label("No passwords yet.");
-                        ui.label("Click '+ Add' above to create your first entry.");
-                    } else {
-                        ui.label("No entries match your search.");
+                let all_entries = match self.session {
+                    Some(ref s) => &s.entries,
+                    None => {
+                        ui.label("No vault loaded.");
+                        return;
                     }
-                });
-                return;
-            }
+                };
 
-            let mut touched = false;
-            egui::ScrollArea::vertical()
-                .auto_shrink([false; 2])
-                .show(ui, |ui| {
-                    egui::Grid::new("vault_entries")
-                        .striped(true)
-                        .spacing([4.0, 4.0])
-                        .min_col_width(40.0)
-                        .show(ui, |ui| {
-                            ui.strong("Name");
-                            ui.strong("Password");
-                            ui.strong("");
-                            ui.strong("");
-                            ui.end_row();
+                let filtered_entries: Vec<&crate::vault::Entry> =
+                    if self.search_query.is_empty() {
+                        all_entries.iter().collect()
+                    } else {
+                        let q = self.search_query.to_lowercase();
+                        all_entries
+                            .iter()
+                            .filter(|e| e.name.to_lowercase().contains(&q))
+                            .collect()
+                    };
 
-                            for entry in &filtered_entries {
-                                ui.label(&entry.name);
+                if filtered_entries.is_empty() {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(80.0);
+                        if self.search_query.is_empty() {
+                            ui.label("No passwords yet.");
+                            ui.add_space(4.0);
+                            ui.label("Click '+ Add' above to create your first entry.");
+                        } else {
+                            ui.label("No entries match your search.");
+                        }
+                    });
+                    return;
+                }
 
-                                let show_plain = self
-                                    .revealed_passwords
-                                    .get(&entry.id)
-                                    .map_or(false, |t| {
-                                        t.elapsed() < std::time::Duration::from_secs(10)
-                                    });
-                                if show_plain {
-                                    ui.colored_label(egui::Color32::LIGHT_GRAY, &entry.password);
-                                } else {
-                                    self.revealed_passwords.remove(&entry.id);
-                                    ui.label("••••••••••");
-                                }
+                let mut touched = false;
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false; 2])
+                    .show(ui, |ui| {
+                        egui::Grid::new("vault_entries")
+                            .striped(true)
+                            .spacing([16.0, 10.0])
+                            .min_col_width(80.0)
+                            .show(ui, |ui| {
+                                ui.strong("Name");
+                                ui.strong("Password");
+                                ui.strong("");
+                                ui.strong("");
+                                ui.end_row();
 
-                                if ui.button("Copy").clicked() {
+                                for entry in &filtered_entries {
+                                    ui.add_sized([ui.available_width(), 28.0], egui::Label::new(&entry.name));
+
+                                    let show_plain = self
+                                        .revealed_passwords
+                                        .get(&entry.id)
+                                        .map_or(false, |t| {
+                                            t.elapsed() < std::time::Duration::from_secs(10)
+                                        });
+                                    if show_plain {
+                                        ui.colored_label(
+                                            egui::Color32::LIGHT_GRAY,
+                                            &entry.password,
+                                        );
+                                    } else {
+                                        self.revealed_passwords.remove(&entry.id);
+                                        ui.label("••••••••••");
+                                    }
+
+                                    if ui.add_sized([56.0, 28.0], egui::Button::new("Copy")).clicked() {
                                     touched = true;
                                     if self
                                         .session
@@ -422,7 +439,7 @@ impl VaulstApp {
                                     }
                                 }
 
-                                if ui.button("Show").clicked() {
+                                if ui.add_sized([56.0, 28.0], egui::Button::new("Show")).clicked() {
                                     touched = true;
                                     if self
                                         .session
@@ -440,7 +457,7 @@ impl VaulstApp {
                                     }
                                 }
 
-                                if ui.button("Edit").clicked() {
+                                if ui.add_sized([48.0, 28.0], egui::Button::new("Edit")).clicked() {
                                     touched = true;
                                     self.edit_entry_id = Some(entry.id.clone());
                                     self.edit_name = entry.name.clone();
@@ -449,7 +466,7 @@ impl VaulstApp {
                                     self.show_edit_dialog = true;
                                 }
 
-                                if ui.button("Del").clicked() {
+                                if ui.add_sized([48.0, 28.0], egui::Button::new("Del")).clicked() {
                                     touched = true;
                                     self.delete_confirm_id = Some(entry.id.clone());
                                 }
