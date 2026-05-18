@@ -31,7 +31,7 @@ pub struct VaulstApp {
     pub add_name: String,
     pub add_password: String,
     pub add_error: String,
-    pub show_password_ids: std::collections::HashSet<String>,
+    pub revealed_passwords: std::collections::HashMap<String, std::time::Instant>,
     pub edit_entry_id: Option<String>,
     pub edit_name: String,
     pub edit_password: String,
@@ -62,7 +62,7 @@ impl VaulstApp {
             add_name: String::new(),
             add_password: String::new(),
             add_error: String::new(),
-            show_password_ids: std::collections::HashSet::new(),
+            revealed_passwords: std::collections::HashMap::new(),
             edit_entry_id: None,
             edit_name: String::new(),
             edit_password: String::new(),
@@ -79,7 +79,7 @@ impl VaulstApp {
         self.master_password.clear();
         self.password_error.clear();
         self.search_query.clear();
-        self.show_password_ids.clear();
+        self.revealed_passwords.clear();
         self.show_verify = false;
         self.verify_password.clear();
         self.pending_action = PendingAction::None;
@@ -328,13 +328,57 @@ impl VaulstApp {
 
                             for entry in &filtered_entries {
                                 ui.label(&entry.name);
-                                ui.label("••••••••••");
+
+                                let show_plain = self
+                                    .revealed_passwords
+                                    .get(&entry.id)
+                                    .map_or(false, |t| {
+                                        t.elapsed() < std::time::Duration::from_secs(10)
+                                    });
+                                if show_plain {
+                                    ui.colored_label(egui::Color32::LIGHT_GRAY, &entry.password);
+                                } else {
+                                    self.revealed_passwords.remove(&entry.id);
+                                    ui.label("••••••••••");
+                                }
+
                                 if ui.button("Copy").clicked() {
                                     touched = true;
+                                    if self
+                                        .session
+                                        .as_ref()
+                                        .map_or(false, |s| s.is_master_verified())
+                                    {
+                                        if let Ok(mut cb) = arboard::Clipboard::new() {
+                                            let _ = cb.set_text(&entry.password);
+                                        }
+                                    } else {
+                                        self.pending_action =
+                                            PendingAction::Copy(entry.id.clone());
+                                        self.show_verify = true;
+                                        self.verify_password.clear();
+                                        self.verify_error.clear();
+                                    }
                                 }
+
                                 if ui.button("Show").clicked() {
                                     touched = true;
+                                    if self
+                                        .session
+                                        .as_ref()
+                                        .map_or(false, |s| s.is_master_verified())
+                                    {
+                                        self.revealed_passwords
+                                            .insert(entry.id.clone(), std::time::Instant::now());
+                                    } else {
+                                        self.pending_action =
+                                            PendingAction::Show(entry.id.clone());
+                                        self.show_verify = true;
+                                        self.verify_password.clear();
+                                        self.verify_error.clear();
+                                    }
                                 }
+
                                 ui.end_row();
                             }
                         });
@@ -343,6 +387,94 @@ impl VaulstApp {
                 self.session.as_mut().unwrap().touch();
             }
         });
+
+        self.revealed_passwords
+            .retain(|_, t| t.elapsed() < std::time::Duration::from_secs(10));
+
+        if self.show_verify {
+            let mut confirmed = false;
+            let mut cancelled = false;
+
+            egui::Window::new("Verify Master Password")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label("Enter your master password to proceed:");
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.verify_password)
+                            .password(true)
+                            .hint_text("master password"),
+                    );
+                    if !self.verify_error.is_empty() {
+                        ui.colored_label(egui::Color32::RED, &self.verify_error);
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancelled = true;
+                        }
+                        let submit = ui.button("Confirm").clicked()
+                            || ctx.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                            });
+                        if submit {
+                            if self.verify_password.is_empty() {
+                                self.verify_error = "Password cannot be empty.".into();
+                            } else {
+                                match Vault::load_from_file(
+                                    &self.vault_path,
+                                    &self.verify_password,
+                                ) {
+                                    Ok(_) => {
+                                        self.session.as_mut().unwrap().verify_master();
+                                        confirmed = true;
+                                    }
+                                    Err(_) => {
+                                        self.verify_error = "Incorrect password.".into();
+                                    }
+                                }
+                            }
+                        }
+                    });
+                });
+
+            if cancelled {
+                self.show_verify = false;
+                self.verify_password.clear();
+                self.verify_error.clear();
+                self.pending_action = PendingAction::None;
+            }
+
+            if confirmed {
+                let action = std::mem::replace(&mut self.pending_action, PendingAction::None);
+                match action {
+                    PendingAction::Copy(id) => {
+                        if let Some(entry) = self
+                            .session
+                            .as_ref()
+                            .unwrap()
+                            .entries
+                            .iter()
+                            .find(|e| e.id == id)
+                        {
+                            if let Ok(mut cb) = arboard::Clipboard::new() {
+                                let _ = cb.set_text(&entry.password);
+                            }
+                        }
+                    }
+                    PendingAction::Show(id) => {
+                        self.revealed_passwords
+                            .insert(id, std::time::Instant::now());
+                    }
+                    PendingAction::None => {}
+                }
+                self.show_verify = false;
+                self.verify_password.clear();
+                self.verify_error.clear();
+            }
+        }
 
         if self.show_add_dialog {
             let mut should_save = false;
