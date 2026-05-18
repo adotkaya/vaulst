@@ -2,6 +2,7 @@ mod app;
 mod crypto;
 mod generator;
 mod session;
+mod strength;
 mod ui;
 mod vault;
 
