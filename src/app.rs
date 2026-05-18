@@ -12,6 +12,13 @@ pub enum AppScreen {
     Vault,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SortField {
+    Name,
+    Url,
+    UpdatedAt,
+}
+
 #[derive(Debug, Clone)]
 pub enum PendingAction {
     Copy(String),
@@ -44,6 +51,8 @@ pub struct VaulstApp {
     pub pending_action: PendingAction,
     pub clipboard_copied_at: Option<std::time::Instant>,
     pub active_tab: crate::ui::insights::Tab,
+    pub sort_field: SortField,
+    pub sort_asc: bool,
     pub add_show_password: bool,
     pub add_show_gen_config: bool,
     pub add_gen_length: String,
@@ -100,6 +109,8 @@ impl VaulstApp {
             pending_action: PendingAction::None,
             clipboard_copied_at: None,
             active_tab: crate::ui::insights::Tab::Entries,
+            sort_field: SortField::Name,
+            sort_asc: true,
             add_show_password: false,
             add_show_gen_config: false,
             add_gen_length: "20".into(),
@@ -540,7 +551,7 @@ impl VaulstApp {
                     return;
                 }
 
-                let filtered_entries: Vec<&crate::vault::Entry> =
+                let mut filtered_entries: Vec<&crate::vault::Entry> =
                     if self.search_query.is_empty() {
                         all_entries.iter().collect()
                     } else {
@@ -550,6 +561,22 @@ impl VaulstApp {
                             .filter(|e| e.name.to_lowercase().contains(&q) || e.url.to_lowercase().contains(&q) || e.notes.to_lowercase().contains(&q) || e.tags.to_lowercase().contains(&q))
                             .collect()
                     };
+
+                // apply sort
+                match self.sort_field {
+                    SortField::Name => {
+                        filtered_entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                    }
+                    SortField::Url => {
+                        filtered_entries.sort_by(|a, b| a.url.to_lowercase().cmp(&b.url.to_lowercase()));
+                    }
+                    SortField::UpdatedAt => {
+                        filtered_entries.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+                    }
+                }
+                if !self.sort_asc {
+                    filtered_entries.reverse();
+                }
 
                 if filtered_entries.is_empty() {
                     ui.vertical_centered(|ui| {
@@ -584,16 +611,32 @@ impl VaulstApp {
                             .spacing([24.0, 16.0])
                             .min_col_width(100.0)
                             .show(ui, |ui| {
-                                ui.strong(
-                                    egui::RichText::new("Name")
-                                        .size(13.0)
-                                        .color(egui::Color32::from_rgb(150, 150, 150)),
-                                );
-                                ui.strong(
-                                    egui::RichText::new("URL")
-                                        .size(13.0)
-                                        .color(egui::Color32::from_rgb(150, 150, 150)),
-                                );
+                                // Name header (sortable)
+                                let name_label = if self.sort_field == SortField::Name {
+                                    if self.sort_asc { "Name ▲" } else { "Name ▼" }
+                                } else { "Name" };
+                                if ui.add_sized([120.0, 20.0], egui::Button::new(egui::RichText::new(name_label).size(13.0).color(egui::Color32::from_rgb(150, 150, 150)))).clicked() {
+                                    if self.sort_field == SortField::Name {
+                                        self.sort_asc = !self.sort_asc;
+                                    } else {
+                                        self.sort_field = SortField::Name;
+                                        self.sort_asc = true;
+                                    }
+                                }
+
+                                // URL header (sortable)
+                                let url_label = if self.sort_field == SortField::Url {
+                                    if self.sort_asc { "URL ▲" } else { "URL ▼" }
+                                } else { "URL" };
+                                if ui.add_sized([120.0, 20.0], egui::Button::new(egui::RichText::new(url_label).size(13.0).color(egui::Color32::from_rgb(150, 150, 150)))).clicked() {
+                                    if self.sort_field == SortField::Url {
+                                        self.sort_asc = !self.sort_asc;
+                                    } else {
+                                        self.sort_field = SortField::Url;
+                                        self.sort_asc = true;
+                                    }
+                                }
+
                                 ui.strong(
                                     egui::RichText::new("Password")
                                         .size(13.0)
