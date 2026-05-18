@@ -108,8 +108,38 @@ impl VaulstApp {
     }
 }
 
+fn apply_theme(ctx: &egui::Context) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.window_fill = egui::Color32::from_rgb(16, 16, 16);
+    visuals.panel_fill = egui::Color32::from_rgb(12, 12, 12);
+    visuals.faint_bg_color = egui::Color32::from_rgb(20, 20, 20);
+    visuals.extreme_bg_color = egui::Color32::from_rgb(8, 8, 8);
+    visuals.code_bg_color = egui::Color32::from_rgb(18, 18, 18);
+    visuals.selection.bg_fill = egui::Color32::from_rgba_premultiplied(74, 158, 255, 60);
+
+    let w = &mut visuals.widgets;
+    w.noninteractive.fg_stroke.color = egui::Color32::from_rgb(170, 170, 170);
+    w.noninteractive.bg_fill = egui::Color32::from_rgb(20, 20, 20);
+    w.inactive.fg_stroke.color = egui::Color32::from_rgb(210, 210, 210);
+    w.inactive.bg_fill = egui::Color32::from_rgb(28, 28, 28);
+    w.hovered.bg_fill = egui::Color32::from_rgb(42, 42, 42);
+    w.active.bg_fill = egui::Color32::from_rgb(50, 50, 50);
+    w.noninteractive.rounding = 4.0.into();
+    w.inactive.rounding = 4.0.into();
+    w.hovered.rounding = 4.0.into();
+    w.active.rounding = 4.0.into();
+
+    ctx.set_visuals(visuals);
+
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    style.spacing.button_padding = egui::vec2(14.0, 4.0);
+    ctx.set_style(style);
+}
+
 impl eframe::App for VaulstApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        apply_theme(ctx);
         if self.screen == AppScreen::Vault {
             if let Some(ref s) = self.session {
                 if s.is_locked() {
