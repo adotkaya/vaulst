@@ -54,6 +54,12 @@ pub struct VaulstApp {
     pub add_url: String,
     pub add_notes: String,
     pub edit_show_password: bool,
+    pub edit_show_gen_config: bool,
+    pub edit_gen_length: String,
+    pub edit_gen_uppercase: bool,
+    pub edit_gen_lowercase: bool,
+    pub edit_gen_digits: bool,
+    pub edit_gen_symbols: bool,
     pub edit_url: String,
     pub edit_notes: String,
 }
@@ -102,6 +108,12 @@ impl VaulstApp {
             add_url: String::new(),
             add_notes: String::new(),
             edit_show_password: false,
+            edit_show_gen_config: false,
+            edit_gen_length: "20".into(),
+            edit_gen_uppercase: true,
+            edit_gen_lowercase: true,
+            edit_gen_digits: true,
+            edit_gen_symbols: true,
             edit_url: String::new(),
             edit_notes: String::new(),
         }
@@ -135,6 +147,12 @@ impl VaulstApp {
         self.add_url.clear();
         self.add_notes.clear();
         self.edit_show_password = false;
+        self.edit_show_gen_config = false;
+        self.edit_gen_length = "20".into();
+        self.edit_gen_uppercase = true;
+        self.edit_gen_lowercase = true;
+        self.edit_gen_digits = true;
+        self.edit_gen_symbols = true;
         self.edit_url.clear();
         self.edit_notes.clear();
     }
@@ -812,11 +830,39 @@ impl VaulstApp {
                             self.edit_show_password = !self.edit_show_password;
                         }
                         if ui.button("Generate").clicked() {
-                            let config = crate::generator::GeneratorConfig::default();
+                            let length: usize = self.edit_gen_length.parse().unwrap_or(20).max(4);
+                            let config = crate::generator::GeneratorConfig {
+                                length,
+                                use_uppercase: self.edit_gen_uppercase,
+                                use_lowercase: self.edit_gen_lowercase,
+                                use_digits: self.edit_gen_digits,
+                                use_symbols: self.edit_gen_symbols,
+                            };
                             self.edit_password = crate::generator::generate(&config);
                             self.edit_show_password = true;
                         }
+                        let gear = if self.edit_show_gen_config { "▲" } else { "⚙" };
+                        if ui.button(gear).clicked() {
+                            self.edit_show_gen_config = !self.edit_show_gen_config;
+                        }
                     });
+                    // generator config panel
+                    if self.edit_show_gen_config {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label("Length:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.edit_gen_length)
+                                    .desired_width(40.0),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.edit_gen_uppercase, "A-Z");
+                            ui.checkbox(&mut self.edit_gen_lowercase, "a-z");
+                            ui.checkbox(&mut self.edit_gen_digits, "0-9");
+                            ui.checkbox(&mut self.edit_gen_symbols, "!@#");
+                        });
+                    }
                     if !self.edit_password.is_empty() {
                         ui.add_space(4.0);
                         render_strength_bar(ui, &self.edit_password);
@@ -881,6 +927,7 @@ impl VaulstApp {
                 self.edit_notes.clear();
                 self.edit_error.clear();
                 self.edit_show_password = false;
+                self.edit_show_gen_config = false;
             }
 
             if should_save {
@@ -911,6 +958,7 @@ impl VaulstApp {
                         self.edit_notes.clear();
                         self.edit_error.clear();
                         self.edit_show_password = false;
+                        self.edit_show_gen_config = false;
                     }
                     Err(e) => {
                         self.edit_error = format!("Save failed: {}", e);
