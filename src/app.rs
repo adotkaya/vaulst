@@ -228,9 +228,88 @@ impl VaulstApp {
     }
 
     fn render_vault(&mut self, ctx: &egui::Context) {
+        let locked = self.session.as_ref().map_or(true, |s| s.is_locked());
+
+        egui::TopBottomPanel::top("vault_topbar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("Vault");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Lock").clicked() {
+                        self.lock();
+                    }
+                    if ui.button("+ Add").clicked() {
+                        self.session.as_mut().map(|s| s.touch());
+                        self.show_add_dialog = true;
+                    }
+                    let count = self
+                        .session
+                        .as_ref()
+                        .map_or(0, |s| s.entries.len());
+                    ui.label(format!("{} entries", count));
+                });
+            });
+        });
+
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Vaulst - Vault");
-            ui.label("Your passwords will be displayed here.");
+            if locked {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(40.0);
+                    ui.label("Session locked due to inactivity.");
+                    if ui.button("Re-lock").clicked() {
+                        self.lock();
+                    }
+                });
+                return;
+            }
+
+            let entries = match self.session {
+                Some(ref s) => &s.entries,
+                None => {
+                    ui.label("No vault loaded.");
+                    return;
+                }
+            };
+
+            if entries.is_empty() {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(60.0);
+                    ui.label("No passwords yet.");
+                    ui.label("Click '+ Add' above to create your first entry.");
+                });
+                return;
+            }
+
+            let mut touched = false;
+            egui::ScrollArea::vertical()
+                .auto_shrink([false; 2])
+                .show(ui, |ui| {
+                    egui::Grid::new("vault_entries")
+                        .striped(true)
+                        .spacing([4.0, 4.0])
+                        .min_col_width(40.0)
+                        .show(ui, |ui| {
+                            ui.strong("Name");
+                            ui.strong("Password");
+                            ui.strong("");
+                            ui.strong("");
+                            ui.end_row();
+
+                            for entry in entries {
+                                ui.label(&entry.name);
+                                ui.label("••••••••••");
+                                if ui.button("Copy").clicked() {
+                                    touched = true;
+                                }
+                                if ui.button("Show").clicked() {
+                                    touched = true;
+                                }
+                                ui.end_row();
+                            }
+                        });
+                });
+            if touched {
+                self.session.as_mut().unwrap().touch();
+            }
         });
     }
 }
